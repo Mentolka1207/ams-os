@@ -1,0 +1,15 @@
+[package]
+name = "ams-release"
+version = "0.1"
+release = 2
+description = "Название и версия системы AMS"
+license = ["MIT"]
+arch = "any"
+depends = ["filesystem"]
+
+[build]
+script = '''
+install -Dm644 "$filesdir/os-release" "$pkgdir/usr/lib/os-release"
+install -Dm644 "$filesdir/issue" "$pkgdir/etc/issue"
+ln -s ../usr/lib/os-release "$pkgdir/etc/os-release"
+'''

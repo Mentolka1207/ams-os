@@ -1,0 +1,7 @@
+[Unit]
+Description=Сокет системной шины D-Bus
+DefaultDependencies=no
+Before=sockets.target
+
+[Socket]
+ListenStream=/run/dbus/system_bus_socket

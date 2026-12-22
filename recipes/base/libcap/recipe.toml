@@ -1,0 +1,23 @@
+[package]
+name = "libcap"
+version = "2.78"
+release = 1
+description = "Раздельные привилегии процессов"
+url = "https://sites.google.com/site/fullycapable/"
+license = ["BSD-3-Clause OR GPL-2.0-only"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.78.tar.xz"
+sha256 = "0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11"
+
+[build]
+script = '''
+cd "$name-$version"
+args="prefix=/usr lib=lib sbin=bin CROSS_COMPILE=$TARGET- BUILD_CC=gcc GOLANG=no PAM_CAP=no
+    RAISE_SETFCAP=no USE_GPERF=no"
+make -j$JOBS $args
+make $args DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.a
+'''

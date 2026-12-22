@@ -1,0 +1,29 @@
+[package]
+name = "filesystem"
+version = "0.1"
+release = 2
+description = "Каталоги и ссылки корневой системы AMS"
+license = ["MIT"]
+arch = "any"
+backup = ["etc/passwd", "etc/group", "etc/shells"]
+
+[build]
+script = '''
+cd "$pkgdir"
+install -d -m 755 boot dev etc home mnt opt proc run srv sys \
+    usr/bin usr/lib usr/include usr/share var/cache var/lib var/log
+install -d -m 750 root
+install -d -m 1777 tmp var/tmp
+
+# Объединённый /usr: исполняемые файлы в /usr/bin, библиотеки в /usr/lib.
+ln -s usr/bin bin
+ln -s usr/bin sbin
+ln -s usr/lib lib
+ln -s usr/lib lib64
+ln -s bin usr/sbin
+ln -s lib usr/lib64
+ln -s ../run var/run
+
+# Остальных пользователей создаст systemd-sysusers.
+install -m644 -t etc "$filesdir/passwd" "$filesdir/group" "$filesdir/shells"
+'''

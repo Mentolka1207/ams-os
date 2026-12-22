@@ -1,0 +1,24 @@
+[package]
+name = "coreutils"
+version = "9.11"
+release = 1
+description = "Основные команды: ls, cp, cat и другие"
+url = "https://www.gnu.org/software/coreutils/"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/coreutils/coreutils-9.11.tar.xz"
+sha256 = "394024eda0a5955217ceda9cd1201e65dc8fa3aa29c2951135a49521d57c3cc3"
+
+[build]
+script = '''
+cd "$name-$version"
+# hostname, kill и uptime придут из inetutils, util-linux и procps-ng.
+./configure --prefix=/usr --host=$TARGET --build=$HOST \
+    --enable-no-install-program=hostname,kill,uptime --disable-nls --without-selinux
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir/usr/share/info"
+'''

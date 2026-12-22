@@ -1,0 +1,20 @@
+[package]
+name = "gcc-libs"
+version = "16.2.0"
+release = 1
+description = "Библиотеки времени выполнения GCC: libgcc, libstdc++, libatomic, libgomp"
+url = "https://gcc.gnu.org/"
+license = ["GPL-3.0-or-later WITH GCC-exception-3.1"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+# Источников нет: библиотеки уже собраны вместе с компилятором.
+[build]
+script = '''
+install -d "$pkgdir/usr/lib"
+for lib in libgcc_s libstdc++ libatomic libgomp; do
+    # Только сами библиотеки и их soname, ссылки для сборки войдут в пакет gcc.
+    cp -P /tools/$TARGET/lib/$lib.so.[0-9]* "$pkgdir/usr/lib/"
+done
+rm -f "$pkgdir"/usr/lib/*.py
+'''

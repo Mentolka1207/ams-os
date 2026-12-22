@@ -1,0 +1,38 @@
+[package]
+name = "dbus-broker"
+version = "37"
+release = 2
+description = "Системная шина D-Bus"
+url = "https://github.com/bus1/dbus-broker"
+license = ["Apache-2.0"]
+depends = ["glibc", "expat", "systemd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/bus1/dbus-broker/releases/download/v37/dbus-broker-37.tar.xz"
+sha256 = "f819a8db8795fa08c767612e3823fd594694a0990f2543ecf35d6a1a6bf2ab5b"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload -D launcher=true
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Каталог служб сборка узнаёт из systemd.pc, а pkg-config при кросс-сборке дописывает /sysroot.
+cp -r "$pkgdir/sysroot/usr" "$pkgdir/"
+rm -r "$pkgdir/sysroot"
+
+# Конфигурация и сокеты шины обычно приходят из эталонного dbus, у нас их кладёт этот пакет.
+install -Dm644 -t "$pkgdir/usr/share/dbus-1" "$filesdir/system.conf" "$filesdir/session.conf"
+install -Dm644 "$filesdir/dbus.system.socket" "$pkgdir/usr/lib/systemd/system/dbus.socket"
+install -Dm644 "$filesdir/dbus.user.socket" "$pkgdir/usr/lib/systemd/user/dbus.socket"
+install -Dm644 "$filesdir/sysusers.conf" "$pkgdir/usr/lib/sysusers.d/dbus.conf"
+install -d "$pkgdir"/usr/share/dbus-1/{system.d,session.d,system-services,services}
+for scope in system user; do
+    dir="$pkgdir/usr/lib/systemd/$scope"
+    install -d "$dir/sockets.target.wants"
+    ln -s ../dbus.socket "$dir/sockets.target.wants/dbus.socket"
+    ln -s dbus-broker.service "$dir/dbus.service"
+done
+'''

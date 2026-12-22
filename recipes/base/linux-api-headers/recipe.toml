@@ -1,0 +1,26 @@
+[package]
+name = "linux-api-headers"
+version = "7.4"
+release = 1
+description = "Заголовки ядра Linux для программ"
+url = "https://www.kernel.org/"
+license = ["GPL-2.0-only WITH Linux-syscall-note"]
+depends = ["filesystem"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz"
+sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
+
+[build]
+script = '''
+cd "linux-$version"
+case $TARGET in
+    x86_64-*) karch=x86 ;;
+    aarch64-*) karch=arm64 ;;
+esac
+make mrproper
+make ARCH=$karch headers
+find usr/include -type f ! -name '*.h' -delete
+install -d "$pkgdir/usr"
+cp -r usr/include "$pkgdir/usr/include"
+'''

@@ -1,0 +1,27 @@
+[package]
+name = "bash"
+version = "5.3"
+release = 1
+description = "Командная оболочка"
+url = "https://www.gnu.org/software/bash/"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc", "ncurses", "readline"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz"
+sha256 = "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba"
+
+[build]
+script = '''
+cd "$name-$version"
+# Версию readline configure узнаёт запуском программы, при кросс-сборке подсказываем её.
+./configure --prefix=/usr --host=$TARGET --build=$HOST \
+    --without-bash-malloc --with-installed-readline --disable-nls \
+    ac_cv_rl_version=8.3 bash_cv_termcap_lib=libncursesw
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+ln -s bash "$pkgdir/usr/bin/sh"
+rm -rf "$pkgdir/usr/share/info" "$pkgdir/usr/share/doc" "$pkgdir/usr/lib/bash" \
+    "$pkgdir/usr/include" "$pkgdir/usr/lib/pkgconfig"
+'''

@@ -1,0 +1,16 @@
+[package]
+name = "forge"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+description = "Сборщик рецептов AMS: рецепт -> изолированная сборка -> пакет pacman"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+toml = "0.9"
+
+[profile.release]
+strip = true

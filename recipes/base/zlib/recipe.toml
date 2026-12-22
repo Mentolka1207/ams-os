@@ -1,0 +1,22 @@
+[package]
+name = "zlib"
+version = "1.3.2"
+release = 2
+description = "Библиотека сжатия"
+url = "https://zlib.net/"
+license = ["Zlib"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz"
+sha256 = "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
+
+[build]
+script = '''
+cd "$name-$version"
+CHOST=$TARGET ./configure --prefix=/usr
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir/usr/lib/libz.a"
+'''

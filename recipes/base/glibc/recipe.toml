@@ -1,0 +1,53 @@
+[package]
+name = "glibc"
+version = "2.44"
+release = 1
+description = "Основная библиотека C"
+url = "https://www.gnu.org/software/libc/"
+license = ["LGPL-2.1-or-later", "GPL-2.0-or-later"]
+depends = ["filesystem", "linux-api-headers"]
+makedepends = ["cross-gcc-bootstrap"]
+backup = ["etc/ld.so.conf", "etc/nsswitch.conf"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz"
+sha256 = "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667"
+
+[build]
+script = '''
+cd "$name-$version"
+# Исправления ветки release/2.44 из LFS 13.1: сбой tanh и ошибки установки.
+patch -Np1 -i "$filesdir/upstream-fixes.patch"
+mkdir build
+cd build
+
+# Объединённый /usr: библиотеки в /usr/lib, все программы в /usr/bin.
+cat > configparms <<END
+slibdir=/usr/lib
+rtlddir=/usr/lib
+sbindir=/usr/bin
+rootsbindir=/usr/bin
+END
+../configure \
+    --prefix=/usr \
+    --libdir=/usr/lib \
+    --libexecdir=/usr/lib \
+    --host=$TARGET \
+    --build=$HOST \
+    --enable-kernel=5.10 \
+    --disable-nscd \
+    libc_cv_slibdir=/usr/lib
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+
+install -Dm644 -t "$pkgdir/etc" "$filesdir/nsswitch.conf" "$filesdir/ld.so.conf"
+install -d "$pkgdir/usr/lib/locale" "$pkgdir/etc/ld.so.conf.d"
+rm -rf "$pkgdir/etc/ld.so.cache" "$pkgdir/usr/share/info"
+
+# localedef запускаем через собранный только что загрузчик: glibc хоста не участвует.
+if [ "${TARGET%%-*}" = "${HOST%%-*}" ]; then
+    loader=$(echo "$pkgdir"/usr/lib/ld-linux-*.so.*)
+    I18NPATH="$pkgdir/usr/share/i18n" "$loader" --library-path "$pkgdir/usr/lib" \
+        "$pkgdir/usr/bin/localedef" --prefix="$pkgdir" --no-archive -i C -f UTF-8 C.UTF-8
+fi
+'''

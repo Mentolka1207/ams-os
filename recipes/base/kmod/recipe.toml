@@ -1,0 +1,23 @@
+[package]
+name = "kmod"
+version = "34.2"
+release = 1
+description = "Загрузка модулей ядра"
+url = "https://github.com/kmod-project/kmod"
+license = ["LGPL-2.1-or-later", "GPL-2.0-or-later"]
+depends = ["glibc", "zlib", "zstd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/utils/kernel/kmod/kmod-34.2.tar.xz"
+sha256 = "5a5d5073070cc7e0c7a7a3c6ec2a0e1780850c8b47b3e3892226b93ffcb9cb54"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release -D manpages=false -D zlib=enabled -D zstd=enabled \
+    -D xz=disabled -D openssl=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

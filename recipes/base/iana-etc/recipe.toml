@@ -1,0 +1,19 @@
+[package]
+name = "iana-etc"
+version = "20260805"
+release = 1
+description = "Списки сетевых служб и протоколов"
+url = "https://www.iana.org/protocols"
+license = ["MIT"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+url = "https://github.com/Mic92/iana-etc/releases/download/20260805/iana-etc-20260805.tar.gz"
+sha256 = "29270860664e324107537f32ea476a333ca52d71b59c74bc06ecc3b0fa9cf490"
+
+[build]
+script = '''
+cd "$name-$version"
+install -Dm644 -t "$pkgdir/etc" services protocols
+'''

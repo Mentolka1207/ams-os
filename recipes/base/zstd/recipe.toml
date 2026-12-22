@@ -1,0 +1,22 @@
+[package]
+name = "zstd"
+version = "1.5.7"
+release = 1
+description = "Сжатие Zstandard"
+url = "https://facebook.github.io/zstd/"
+license = ["BSD-3-Clause OR GPL-2.0-only"]
+depends = ["glibc", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz"
+sha256 = "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+
+[build]
+script = '''
+cd "$name-$version"
+args="prefix=/usr CC=$TARGET-gcc AR=$TARGET-ar HAVE_LZMA=0 HAVE_LZ4=0"
+make -j$JOBS $args
+make $args DESTDIR="$pkgdir" install
+rm "$pkgdir/usr/lib/libzstd.a"
+'''

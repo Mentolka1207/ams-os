@@ -1,0 +1,23 @@
+[package]
+name = "readline"
+version = "8.3"
+release = 1
+description = "Редактирование командной строки"
+url = "https://tiswww.case.edu/php/chet/readline/rltop.html"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc", "ncurses"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz"
+sha256 = "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --with-curses \
+    --disable-install-examples
+make -j$JOBS SHLIB_LIBS=-lncursesw
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir/usr/share/info" "$pkgdir/usr/share/doc"
+'''

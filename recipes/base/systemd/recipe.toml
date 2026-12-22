@@ -1,0 +1,44 @@
+[package]
+name = "systemd"
+version = "261.6"
+release = 1
+description = "Запуск системы и службы"
+url = "https://systemd.io/"
+license = ["LGPL-2.1-or-later", "GPL-2.0-or-later"]
+depends = ["glibc", "gcc-libs", "libcap", "libxcrypt", "util-linux", "kmod", "zstd", "shadow"]
+makedepends = ["cross-gcc"]
+backup = ["etc/systemd/system.conf", "etc/systemd/journald.conf", "etc/systemd/logind.conf"]
+
+[[source]]
+git = "https://github.com/systemd/systemd"
+tag = "v261.6"
+commit = "15e26e8432c41aa1e53730916b379aaa37bdcb06"
+
+[build]
+script = '''
+cd "$name-v$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D mode=release \
+    -D version-tag=$version \
+    -D split-bin=false \
+    -D tests=false -D fuzz-tests=false -D install-tests=false \
+    -D man=disabled -D html=disabled -D translations=false \
+    -D bootloader=enabled -D efi=true \
+    -D sbat-distro=ams -D sbat-distro-summary=AMS -D sbat-distro-pkgname=systemd \
+    -D sbat-distro-version=$version -D sbat-distro-url=https://github.com/Mentolka1207 \
+    -D blkid=enabled -D fdisk=enabled -D kmod=enabled -D libmount=enabled -D zstd=enabled \
+    -D pam=disabled -D homed=disabled -D firstboot=false -D sysupdate=disabled \
+    -D ukify=disabled -D bpf-framework=disabled \
+    -D pamconfdir=no -D rpmmacrosdir=no \
+    -D dev-kvm-mode=0660 -D default-dnssec=no \
+    -D mount-path=/usr/bin/mount -D umount-path=/usr/bin/umount \
+    -D swapon-path=/usr/bin/swapon -D swapoff-path=/usr/bin/swapoff \
+    -D agetty-path=/usr/bin/agetty -D sulogin-path=/usr/bin/sulogin \
+    -D nologin-path=/usr/bin/nologin -D kmod-path=/usr/bin/kmod \
+    -D kexec-path=/usr/bin/kexec -D quotaon-path=/usr/bin/quotaon \
+    -D quotacheck-path=/usr/bin/quotacheck \
+    -D loadkeys-path=/usr/bin/loadkeys -D setfont-path=/usr/bin/setfont
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

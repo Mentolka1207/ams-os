@@ -1,0 +1,45 @@
+[package]
+name = "ncurses"
+version = "6.6"
+release = 1
+description = "Библиотека для работы с терминалом"
+url = "https://invisible-island.net/ncurses/"
+license = ["MIT-open-group"]
+depends = ["glibc", "gcc-libs"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz"
+sha256 = "355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11"
+
+[build]
+script = '''
+# База терминалов собирается программой tic той же версии, поэтому сначала tic для хоста.
+mkdir host
+( cd host
+  ../ncurses-$version/configure --prefix=/usr AWK=gawk
+  make -C include
+  make -C progs tic )
+export PATH="$srcdir/host/progs:$PATH"
+
+cd "$name-$version"
+./configure \
+    --prefix=/usr \
+    --host=$TARGET \
+    --build=$HOST \
+    --mandir=/usr/share/man \
+    --with-manpage-format=normal \
+    --with-shared \
+    --with-cxx-shared \
+    --without-normal \
+    --without-debug \
+    --without-ada \
+    --disable-stripping \
+    --enable-pc-files \
+    --with-pkg-config-libdir=/usr/lib/pkgconfig \
+    AWK=gawk
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+ln -s libncursesw.so "$pkgdir/usr/lib/libncurses.so"
+sed -i 's/^#if.*XOPEN.*$/#if 1/' "$pkgdir/usr/include/curses.h"
+'''

@@ -1,0 +1,43 @@
+[package]
+name = "linux"
+version = "7.4"
+release = 2
+description = "Ядро Linux и его модули"
+url = "https://www.kernel.org/"
+license = ["GPL-2.0-only"]
+depends = ["filesystem", "kmod"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz"
+sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
+
+[build]
+script = '''
+cd "$name-$version"
+case $TARGET in
+    x86_64-*) karch=x86 kimage=arch/x86/boot/bzImage ;;
+    aarch64-*) karch=arm64 kimage=arch/arm64/boot/vmlinuz.efi ;;
+esac
+export ARCH=$karch CROSS_COMPILE=$TARGET-
+# Иначе в ядро попадут время и имя машины и сборка перестанет повторяться.
+export KBUILD_BUILD_TIMESTAMP="$(date -u -d @$SOURCE_DATE_EPOCH)"
+export KBUILD_BUILD_USER=ams KBUILD_BUILD_HOST=ams KBUILD_BUILD_VERSION=1
+
+make defconfig
+scripts/kconfig/merge_config.sh -m .config "$filesdir/ams.config"
+make olddefconfig
+# olddefconfig молча выбрасывает параметры, для которых не хватает зависимостей.
+missing=0
+while IFS= read -r line; do
+    case $line in CONFIG_*) ;; *) continue ;; esac
+    grep -qxF "$line" .config || { echo "не применилось: $line"; missing=1; }
+done < "$filesdir/ams.config"
+[ $missing = 0 ]
+
+make -j$JOBS
+release=$(make -s kernelrelease)
+make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 modules_install
+rm -f "$pkgdir/usr/lib/modules/$release"/{build,source}
+install -Dm644 $kimage "$pkgdir/usr/lib/modules/$release/vmlinuz"
+'''

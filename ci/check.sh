@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Полная проверка: код forge, сборка пакетов, повторяемость, образ, загрузка в QEMU.
+# Запуск из любого каталога: ci/check.sh. Нужен mkosi 27, путь можно задать в MKOSI.
+# Первый запуск собирает компилятор и идёт долго, дальше forge берёт готовые пакеты.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+mkosi=${MKOSI:-mkosi}
+arch=$(uname -m)
+repo=out/repo/$arch
+image=out/image/ams
+
+step() { printf '\n== %s\n' "$*"; }
+fail() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
+
+step "Код forge"
+manifest=tools/forge/Cargo.toml
+cargo fmt --manifest-path "$manifest" --check
+cargo clippy --quiet --locked --manifest-path "$manifest" --all-targets -- -D warnings
+cargo test --quiet --locked --manifest-path "$manifest"
+cargo build --quiet --locked --release --manifest-path "$manifest"
+forge=tools/forge/target/release/forge
+
+step "Рецепты"
+"$forge" check
+"$forge" build
+
+step "Повторяемость: сборка с другим umask должна совпасть байт в байт"
+# Быстрые пакеты. Полная пересборка glibc и GCC: forge build --force <имя>.
+quick=(filesystem ams-release iana-etc zlib readline bash)
+sums() { local p; for p in "${quick[@]}"; do (cd "$repo" && sha256sum -- "$p"-[0-9]*.pkg.tar.zst); done; }
+first=$(sums)
+(umask 077 && "$forge" build --force "${quick[@]}" > /dev/null)
+second=$(sums)
+[ "$first" = "$second" ] || { diff <(echo "$first") <(echo "$second") || true; fail "пакеты отличаются"; }
+echo "$second"
+
+step "Репозиторий"
+"$forge" repo
+
+step "Образ"
+"$mkosi" --directory image --sandbox-tree "../$repo:/etc/ams-repo" \
+    --format directory --bootable no --force build
+grep -qx 'ID=ams' "$image/usr/lib/os-release" || fail "в образе не тот os-release"
+[ "$(readlink "$image/bin")" = usr/bin ] || fail "/bin не ссылка на usr/bin"
+[ ! -e "$image/tools" ] || fail "инструменты сборки попали в образ"
+# В образе должны быть только пакеты, для которых есть рецепт.
+for dir in "$image"/var/lib/pacman/local/*/; do
+    name=$(awk '/^%NAME%$/ { getline; print }' "$dir/desc")
+    find recipes -path "*/$name/recipe.toml" | grep -q . || fail "чужой пакет: $name"
+    echo "  $name"
+done
+
+step "Компилятор: каждый файл собран нашим GCC"
+count=0
+while IFS= read -r -d '' file; do
+    comment=$(readelf -p .comment "$file" 2>/dev/null | grep -o 'GCC: .*' || true)
+    [ -n "$comment" ] || continue
+    count=$((count + 1))
+    if grep -vq '^GCC: (GNU) 16\.2\.0$' <<< "$comment"; then
+        fail "$file собран чужим компилятором: $comment"
+    fi
+done < <(find "$image/usr" -type f -print0)
+[ "$count" -gt 100 ] || fail "проверено подозрительно мало файлов: $count"
+echo "  проверено файлов: $count"
+
+step "Запуск внутри образа"
+bwrap --ro-bind "$image" / --proc /proc --dev /dev --tmpfs /tmp --unshare-all \
+    --uid 0 --gid 0 --clearenv --setenv PATH /usr/bin --setenv LC_ALL C.UTF-8 \
+    /usr/bin/bash -euc '
+        . /etc/os-release
+        echo "  $PRETTY_NAME, bash $BASH_VERSION, пользователь $(id -un)"
+        # Любая программа, которой не хватает библиотеки, выдаст not found.
+        for f in /usr/bin/*; do
+            out=$(ldd "$f" 2>/dev/null || true)
+            case $out in *"not found"*) echo "$f: $out"; exit 1 ;; esac
+        done
+        text=привет; [ "${#text}" = 6 ] || { echo "UTF-8 не работает"; exit 1; }
+        echo "  сортировка: $(printf "б\nа\n" | sort | tr "\n" " ")"
+        echo "  $(/usr/lib/libc.so.6 | head -n 1)"
+    '
+
+step "Загрузочный диск"
+"$mkosi" --directory image --sandbox-tree "../$repo:/etc/ams-repo" --force build
+ls -sh out/image/ams.raw
+
+step "Загрузка в QEMU"
+ci/vm.sh test
+
+printf '\nВсё прошло.\n'
