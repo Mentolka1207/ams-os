@@ -1,0 +1,26 @@
+[package]
+name = "procps-ng"
+version = "4.0.8"
+release = 1
+description = "Процессы и память: ps, top, free, pgrep, sysctl"
+url = "https://gitlab.com/procps-ng/procps"
+license = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
+depends = ["glibc", "ncurses"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://downloads.sourceforge.net/project/procps-ng/Production/procps-ng-4.0.8.tar.xz"
+sha256 = "a809a371a568a35d7d827ab585061e0cea344b2967c3af864cfd3d3ba3c2d0b3"
+
+[build]
+script = '''
+cd "$name-$version"
+# Проверки malloc и realloc запускают программу, при кросс-сборке отвечаем сами.
+# kill приходит из util-linux.
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sbindir=/usr/bin \
+    --disable-static --disable-nls --disable-kill --without-systemd \
+    ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

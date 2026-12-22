@@ -1,0 +1,8 @@
+# Проверка пароля, общая для всех программ.
+auth      required  pam_faildelay.so delay=2000000
+auth      required  pam_unix.so
+auth      optional  pam_env.so
+account   required  pam_unix.so
+password  required  pam_unix.so yescrypt shadow
+session   required  pam_limits.so
+session   required  pam_unix.so

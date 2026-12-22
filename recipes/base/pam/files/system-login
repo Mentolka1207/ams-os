@@ -1,0 +1,10 @@
+# Вход в сеанс: консоль, позже экран входа. pam_systemd заводит сеанс в logind.
+auth      requisite pam_nologin.so
+auth      include   system-auth
+account   required  pam_nologin.so
+account   include   system-auth
+password  include   system-auth
+session   optional  pam_loginuid.so
+session   include   system-auth
+-session  optional  pam_systemd.so
+session   optional  pam_env.so

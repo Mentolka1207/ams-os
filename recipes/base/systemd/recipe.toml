@@ -1,11 +1,11 @@
 [package]
 name = "systemd"
 version = "261.6"
-release = 1
+release = 2
 description = "Запуск системы и службы"
 url = "https://systemd.io/"
 license = ["LGPL-2.1-or-later", "GPL-2.0-or-later"]
-depends = ["glibc", "gcc-libs", "libcap", "libxcrypt", "util-linux", "kmod", "zstd", "shadow"]
+depends = ["glibc", "gcc-libs", "libcap", "libxcrypt", "util-linux", "kmod", "zstd", "shadow", "pam", "libseccomp"]
 makedepends = ["cross-gcc"]
 backup = ["etc/systemd/system.conf", "etc/systemd/journald.conf", "etc/systemd/logind.conf"]
 
@@ -28,9 +28,9 @@ meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --li
     -D sbat-distro=ams -D sbat-distro-summary=AMS -D sbat-distro-pkgname=systemd \
     -D sbat-distro-version=$version -D sbat-distro-url=https://github.com/Mentolka1207 \
     -D blkid=enabled -D fdisk=enabled -D kmod=enabled -D libmount=enabled -D zstd=enabled \
-    -D pam=disabled -D homed=disabled -D firstboot=false -D sysupdate=disabled \
+    -D pam=enabled -D seccomp=enabled -D homed=disabled -D firstboot=false -D sysupdate=disabled \
     -D ukify=disabled -D bpf-framework=disabled \
-    -D pamconfdir=no -D rpmmacrosdir=no \
+    -D pamconfdir=/usr/lib/pam.d -D rpmmacrosdir=no \
     -D dev-kvm-mode=0660 -D default-dnssec=no \
     -D mount-path=/usr/bin/mount -D umount-path=/usr/bin/umount \
     -D swapon-path=/usr/bin/swapon -D swapoff-path=/usr/bin/swapoff \
@@ -41,4 +41,7 @@ meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --li
     -D loadkeys-path=/usr/bin/loadkeys -D setfont-path=/usr/bin/setfont
 ninja -C build -j$JOBS
 DESTDIR="$pkgdir" ninja -C build install
+# Проводная сеть получает адрес по DHCP. Файл в /etc/systemd/network с тем же именем его заменит.
+install -Dm644 "$filesdir/89-ethernet.network" \
+    "$pkgdir/usr/lib/systemd/network/89-ethernet.network"
 '''

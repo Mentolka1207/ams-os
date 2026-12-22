@@ -1,0 +1,27 @@
+[package]
+name = "openssl"
+version = "3.5.10"
+release = 1
+description = "Шифрование и TLS"
+url = "https://openssl-library.org/"
+license = ["Apache-2.0"]
+depends = ["glibc", "ca-certificates"]
+makedepends = ["cross-gcc"]
+backup = ["etc/ssl/openssl.cnf"]
+
+[[source]]
+url = "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"
+sha256 = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+
+[build]
+script = '''
+cd "$name-$version"
+./Configure linux-${TARGET%%-*} --cross-compile-prefix=$TARGET- \
+    --prefix=/usr --libdir=lib --openssldir=/etc/ssl shared no-tests no-docs $CFLAGS
+make -j$JOBS
+make DESTDIR="$pkgdir" install_sw install_ssldirs
+rm "$pkgdir"/usr/lib/lib{ssl,crypto}.a "$pkgdir"/etc/ssl/*.dist
+# Эти сценарии написаны на Perl, которого в AMS нет.
+rm "$pkgdir"/usr/bin/c_rehash "$pkgdir"/etc/ssl/misc/*
+rmdir "$pkgdir/etc/ssl/misc"
+'''

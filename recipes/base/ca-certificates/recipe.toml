@@ -1,0 +1,21 @@
+[package]
+name = "ca-certificates"
+version = "2026.11.20"
+release = 1
+description = "Корневые сертификаты Mozilla для HTTPS"
+url = "https://github.com/certifi/python-certifi"
+license = ["MPL-2.0"]
+arch = "any"
+depends = ["filesystem"]
+
+# certifi публикует список Mozilla по адресу с версией, поэтому его можно закрепить суммой.
+[[source]]
+url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz"
+sha256 = "af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e"
+
+[build]
+script = '''
+install -Dm644 "certifi-$version/certifi/cacert.pem" \
+    "$pkgdir/etc/ssl/certs/ca-certificates.crt"
+ln -s certs/ca-certificates.crt "$pkgdir/etc/ssl/cert.pem"
+'''

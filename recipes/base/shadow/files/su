@@ -1,0 +1,7 @@
+# root переходит в другого пользователя без пароля.
+auth      sufficient pam_rootok.so
+auth      include   system-auth
+account   sufficient pam_rootok.so
+account   include   system-auth
+password  include   system-auth
+session   include   system-auth

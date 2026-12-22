@@ -1,0 +1,30 @@
+[package]
+name = "pam"
+version = "1.7.4"
+release = 1
+description = "Проверка пользователей при входе (Linux-PAM)"
+url = "https://github.com/linux-pam/linux-pam"
+license = ["BSD-3-Clause", "GPL-2.0-or-later"]
+depends = ["glibc", "libxcrypt"]
+makedepends = ["cross-gcc"]
+backup = ["etc/pam.d/other", "etc/pam.d/system-auth", "etc/pam.d/system-login"]
+
+[[source]]
+url = "https://github.com/linux-pam/linux-pam/releases/download/v1.7.4/Linux-PAM-1.7.4.tar.xz"
+sha256 = "c343f85891c6fbdd039599612a63144a4c6ebc1b74cad7cfd1e49315d67c0ab2"
+
+[build]
+script = '''
+cd "Linux-PAM-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D docs=disabled -D i18n=disabled -D examples=false -D xtests=false \
+    -D audit=disabled -D econf=disabled -D selinux=disabled -D nis=disabled \
+    -D logind=disabled -D elogind=disabled -D pwaccess=disabled \
+    -D pam_userdb=disabled -D pam_unix=enabled -D mailspool=/var/mail
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Сверяет пароль для программ без прав root, поэтому нужен setuid.
+chmod 4755 "$pkgdir/usr/bin/unix_chkpwd"
+install -Dm644 -t "$pkgdir/etc/pam.d" "$filesdir"/{other,system-auth,system-login}
+'''

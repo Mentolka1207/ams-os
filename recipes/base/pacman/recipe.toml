@@ -1,0 +1,30 @@
+[package]
+name = "pacman"
+version = "7.1.0"
+release = 1
+description = "Установка и обновление пакетов"
+url = "https://pacman.archlinux.page/"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc", "bash", "coreutils", "curl", "libarchive", "libseccomp", "openssl"]
+makedepends = ["cross-gcc"]
+backup = ["etc/pacman.conf"]
+
+[[source]]
+url = "https://gitlab.archlinux.org/-/project/19637/uploads/f7f47e176b9ad29a31a0704e5df8fc38/pacman-7.1.0.tar.xz"
+sha256 = "530e50d7edbb2a22581c6d6707d2113240276c1bec4ee39a99488e1243c32171"
+
+[build]
+script = '''
+cd "$name-$version"
+# gpgme появится вместе с подписями пакетов, до первого ISO.
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
+    -D doc=disabled -D i18n=false -D curl=enabled -D gpgme=disabled \
+    -D scriptlet-shell=/usr/bin/bash -D ldconfig=/usr/bin/ldconfig \
+    -D pkg-ext=.pkg.tar.zst
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+install -Dm644 "$filesdir/pacman.conf" "$pkgdir/etc/pacman.conf"
+install -Dm644 "$filesdir/sysusers.conf" "$pkgdir/usr/lib/sysusers.d/pacman.conf"
+install -d "$pkgdir/etc/pacman.d"
+'''

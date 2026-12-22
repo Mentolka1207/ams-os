@@ -1,13 +1,16 @@
 [package]
 name = "shadow"
 version = "4.20.2"
-release = 1
+release = 2
 description = "Пользователи, пароли и вход в систему"
 url = "https://github.com/shadow-maint/shadow"
 license = ["BSD-3-Clause"]
-depends = ["glibc", "libxcrypt", "bash"]
+depends = ["glibc", "libxcrypt", "bash", "pam"]
 makedepends = ["cross-gcc"]
-backup = ["etc/login.defs", "etc/default/useradd"]
+backup = [
+    "etc/login.defs", "etc/default/useradd",
+    "etc/pam.d/login", "etc/pam.d/su", "etc/pam.d/passwd",
+]
 
 [[source]]
 url = "https://github.com/shadow-maint/shadow/releases/download/4.20.2/shadow-4.20.2.tar.xz"
@@ -23,9 +26,21 @@ sed -i -e 's:#ENCRYPT_METHOD DES:ENCRYPT_METHOD YESCRYPT:' \
     -e '/PATH=/{s@/sbin:@@;s@/bin:@@;s@/usr/sbin:@@}' etc/login.defs
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc \
     --bindir=/usr/bin --sbindir=/usr/bin --disable-static --disable-nls --disable-man \
-    --with-bcrypt --with-yescrypt --without-libbsd --without-libpam --without-selinux \
+    --with-bcrypt --with-yescrypt --without-libbsd --with-libpam --without-selinux \
     --without-audit --disable-logind --with-group-name-max-length=32
 make -j$JOBS
 make exec_prefix=/usr ubindir=/usr/bin usbindir=/usr/bin DESTDIR="$pkgdir" install
 rm -f "$pkgdir"/usr/lib/*.la
+
+# За это теперь отвечает PAM. Оставить нельзя: программы ругаются на незнакомые параметры.
+for option in CHFN_AUTH CONSOLE ENV_HZ ENVIRON_FILE FAILLOG_ENAB FAIL_DELAY FTMP_FILE \
+    LASTLOG_ENAB MAIL_CHECK_ENAB MOTD_FILE NOLOGINS_FILE OBSCURE_CHECKS_ENAB \
+    PASS_ALWAYS_WARN PASS_CHANGE_TRIES PASS_MIN_LEN PORTTIME_CHECKS_ENAB \
+    QUOTAS_ENAB SU_WHEEL_ONLY; do
+    sed -i "s/^$option[[:space:]]/# &/" "$pkgdir/etc/login.defs"
+done
+install -m644 -t "$pkgdir/etc/pam.d" "$filesdir"/{login,su,passwd}
+for name in chfn chsh chpasswd newusers; do
+    install -m644 "$filesdir/admin" "$pkgdir/etc/pam.d/$name"
+done
 '''
