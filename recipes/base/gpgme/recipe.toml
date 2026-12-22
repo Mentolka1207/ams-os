@@ -1,0 +1,23 @@
+[package]
+name = "gpgme"
+version = "2.3.1"
+release = 1
+description = "Проверка подписей из программ"
+url = "https://www.gnupg.org/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "gnupg", "libassuan", "libgpg-error"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/gpgme/gpgme-2.3.1.tar.bz2"
+sha256 = "2bf94e0e677e5a8fc31f79dd323f91c5416b36fb851058bc1e8bce39f2642434"
+
+[build]
+script = '''
+cd "$name-$version"
+export GPGRT_CONFIG=/sysroot/usr/bin/gpgrt-config
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-gpg-test --disable-gpgsm-test --disable-gpgconf-test --disable-g13-test --enable-languages=
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la "$pkgdir/usr/share/info/dir"
+'''

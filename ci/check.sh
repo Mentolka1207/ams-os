@@ -4,10 +4,13 @@
 # Первый запуск собирает компилятор и идёт долго, дальше forge берёт готовые пакеты.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
-mkosi=${MKOSI:-mkosi}
 arch=$(uname -m)
 repo=out/repo/$arch
 image=out/image/ams
+
+# Если ключ подписи защищён паролем, gpg спросит его в этом терминале.
+GPG_TTY=$(tty) || GPG_TTY=
+export GPG_TTY
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
@@ -21,6 +24,7 @@ cargo build --quiet --locked --release --manifest-path "$manifest"
 forge=tools/forge/target/release/forge
 
 step "Рецепты"
+[ -s recipes/base/ams-keyring/files/ams.gpg ] || fail "нет ключа подписи пакетов, сначала запусти ci/key.sh"
 "$forge" check
 "$forge" build
 
@@ -38,8 +42,7 @@ step "Репозиторий"
 "$forge" repo
 
 step "Образ"
-"$mkosi" --directory image --sandbox-tree "../$repo:/etc/ams-repo" \
-    --format directory --bootable no --force build
+ci/image.sh image --format directory --bootable no --force build
 grep -qx 'ID=ams' "$image/usr/lib/os-release" || fail "в образе не тот os-release"
 [ "$(readlink "$image/bin")" = usr/bin ] || fail "/bin не ссылка на usr/bin"
 [ ! -e "$image/tools" ] || fail "инструменты сборки попали в образ"
@@ -80,10 +83,16 @@ bwrap --ro-bind "$image" / --proc /proc --dev /dev --tmpfs /tmp --unshare-all \
     '
 
 step "Загрузочный диск"
-"$mkosi" --directory image --sandbox-tree "../$repo:/etc/ams-repo" --force build
+ci/image.sh image --force build
 ls -sh out/image/ams.raw
 
 step "Загрузка в QEMU"
 ci/vm.sh test
+
+step "Установочный ISO"
+ci/iso.sh
+
+step "Установка с ISO в QEMU"
+ci/iso-test.sh
 
 printf '\nВсё прошло.\n'

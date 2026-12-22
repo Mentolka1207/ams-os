@@ -1,0 +1,22 @@
+[package]
+name = "libgpg-error"
+version = "1.62"
+release = 1
+description = "Общие коды ошибок библиотек GnuPG"
+url = "https://www.gnupg.org/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.62.tar.bz2"
+sha256 = "d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-nls --disable-doc
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la "$pkgdir/usr/share/info/dir"
+'''

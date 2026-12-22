@@ -1,0 +1,13 @@
+[Unit]
+Description=Хранилище ключей pacman
+ConditionPathExists=!/etc/pacman.d/gnupg/.ams-ready
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate ams
+ExecStart=/usr/bin/touch /etc/pacman.d/gnupg/.ams-ready
+
+[Install]
+WantedBy=multi-user.target

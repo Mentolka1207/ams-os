@@ -17,6 +17,8 @@ pub struct Env {
     pub jobs: usize,
     /// Время, которое получают все файлы пакета: без него сборка неповторяема.
     pub epoch: u64,
+    /// Каталог GnuPG с ключом подписи, см. ci/key.sh.
+    pub keys: PathBuf,
 }
 
 impl Env {
@@ -444,22 +446,84 @@ pub fn update_repo(env: &Env, recipes: &[Recipe]) -> Result<()> {
         repo.display()
     );
 
+    let key = signing_key(env)?;
+    for package in &packages {
+        sign(env, &key, package)?;
+    }
+
     for suffix in ["db", "files"] {
         for ext in ["", ".tar.gz", ".tar.gz.old"] {
-            let old = repo.join(format!("ams.{suffix}{ext}"));
-            if old.symlink_metadata().is_ok() {
-                fs::remove_file(old)?;
+            for sig in ["", ".sig"] {
+                let old = repo.join(format!("ams.{suffix}{ext}{sig}"));
+                if old.symlink_metadata().is_ok() {
+                    fs::remove_file(old)?;
+                }
             }
         }
     }
     let status = Command::new("repo-add")
-        .args(["--quiet", "ams.db.tar.gz"])
+        .args(["--quiet", "--sign", "--key", &key, "ams.db.tar.gz"])
         .args(&packages)
+        .env("GNUPGHOME", &env.keys)
         .current_dir(&repo)
         .status()
         .context("не найден repo-add (пакет pacman)")?;
     ensure!(status.success(), "repo-add завершился с ошибкой, {status}");
-    println!("репозиторий ams: пакетов {}", packages.len());
+    println!("репозиторий ams: пакетов {}, ключ {key}", packages.len());
+    Ok(())
+}
+
+/// Отпечаток из рецепта ams-keyring: им же система проверяет пакеты.
+fn signing_key(env: &Env) -> Result<String> {
+    let path = env.root.join("recipes/base/ams-keyring/files/ams-trusted");
+    let text = fs::read_to_string(&path)
+        .context("нет ключа подписи пакетов, сначала запусти ci/key.sh")?;
+    parse_trusted(&text).with_context(|| format!("неверный отпечаток в {}", path.display()))
+}
+
+/// Формат pacman-key: `ОТПЕЧАТОК:4:`.
+fn parse_trusted(text: &str) -> Result<String> {
+    let key = text.trim().trim_end_matches(":4:");
+    ensure!(
+        key.len() == 40 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+        "нужны 40 шестнадцатеричных цифр"
+    );
+    Ok(key.to_owned())
+}
+
+/// Подписывает пакет. Верную подпись не трогает: в ней записано время, новая была бы другой.
+fn sign(env: &Env, key: &str, package: &Path) -> Result<()> {
+    let mut sig = package.as_os_str().to_owned();
+    sig.push(".sig");
+    let sig = PathBuf::from(sig);
+    let gpg = || {
+        let mut cmd = Command::new("gpg");
+        cmd.env("GNUPGHOME", &env.keys).arg("--quiet");
+        cmd
+    };
+    if sig.is_file() {
+        let out = gpg()
+            .args(["--batch", "--status-fd", "1", "--verify"])
+            .args([&sig, package])
+            .output()
+            .context("не найден gpg")?;
+        let valid = format!("[GNUPG:] VALIDSIG {key} ");
+        if out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&valid) {
+            return Ok(());
+        }
+        fs::remove_file(&sig)?;
+    }
+    let status = gpg()
+        .args(["--local-user", key, "--detach-sign", "--output"])
+        .args([&sig, package])
+        .status()
+        .context("не найден gpg")?;
+    ensure!(
+        status.success(),
+        "не удалось подписать {}, ключ ищу в {}",
+        package.display(),
+        env.keys.display()
+    );
     Ok(())
 }
 
@@ -496,6 +560,15 @@ mod tests {
         assert!(check("tools/lib", true));
         assert!(!check("usr/lib", true));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn trusted_key_must_be_a_full_fingerprint() {
+        let key = "0123456789ABCDEF0123456789ABCDEF01234567";
+        assert_eq!(parse_trusted(&format!("{key}:4:\n")).unwrap(), key);
+        assert!(parse_trusted("").is_err());
+        assert!(parse_trusted("89ABCDEF01234567:4:").is_err());
+        assert!(parse_trusted(&format!("{key}:3:")).is_err());
     }
 
     #[test]

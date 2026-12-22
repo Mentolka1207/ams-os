@@ -1,0 +1,23 @@
+[package]
+name = "btrfs-progs"
+version = "7.3"
+release = 1
+description = "Создание и обслуживание файловой системы Btrfs"
+url = "https://btrfs.readthedocs.io/"
+license = ["GPL-2.0-only", "LGPL-2.1-or-later"]
+depends = ["glibc", "util-linux", "zlib", "zstd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/people/kdave/btrfs-progs/btrfs-progs-v7.3.tar.xz"
+sha256 = "d37b63403d25fe025704c758e6a3da0979ae50c30c5f02aa78e4410e7b346e3a"
+
+[build]
+script = '''
+cd "$name-v$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --bindir=/usr/bin --libdir=/usr/lib \
+    --disable-documentation --disable-python --disable-convert --disable-lzo \
+    --disable-libudev --disable-static --disable-backtrace
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+'''

@@ -1,0 +1,16 @@
+[package]
+name = "ams-keyring"
+version = "1"
+release = 1
+description = "Ключ, которым подписаны пакеты AMS"
+license = ["MIT"]
+arch = "any"
+depends = ["pacman"]
+
+[build]
+script = '''
+[ -s "$filesdir/ams.gpg" ] || { echo "нет ключа подписи, сначала запусти ci/key.sh"; exit 1; }
+install -Dm644 -t "$pkgdir/usr/share/pacman/keyrings" "$filesdir/ams.gpg" "$filesdir/ams-trusted"
+# У каждой машины своё хранилище ключей, поэтому оно создаётся при первом запуске.
+install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$filesdir/ams-keyring.service"
+'''

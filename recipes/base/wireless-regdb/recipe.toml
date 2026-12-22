@@ -1,0 +1,20 @@
+[package]
+name = "wireless-regdb"
+version = "2026.09.03"
+release = 1
+description = "Разрешённые частоты Wi-Fi по странам"
+url = "https://wireless.docs.kernel.org/en/latest/en/developers/regulatory/wireless-regdb.html"
+license = ["ISC"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/software/network/wireless-regdb/wireless-regdb-2026.09.03.tar.xz"
+sha256 = "b22e0901227b820cd1c280abe681a15b773a5103a5e10dc442e94ebb34cbf58d"
+
+[build]
+script = '''
+cd "$name-$version"
+# Готовый файл с подписью автора: ядро проверяет её при загрузке.
+install -Dm644 -t "$pkgdir/usr/lib/firmware" regulatory.db regulatory.db.p7s
+'''

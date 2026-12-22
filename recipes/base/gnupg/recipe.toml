@@ -1,0 +1,27 @@
+[package]
+name = "gnupg"
+version = "2.5.24"
+release = 1
+description = "Подписи и ключи OpenPGP"
+url = "https://www.gnupg.org/"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc", "libassuan", "libgcrypt", "libgpg-error", "libksba", "npth", "readline", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/gnupg/gnupg-2.5.24.tar.bz2"
+sha256 = "bf149d01a2b9fcc0e4589b8ae8697d3d5c557ea48ed95a3fa55dd3b1187e6039"
+
+[build]
+script = '''
+cd "$name-$version"
+export GPGRT_CONFIG=/sysroot/usr/bin/gpgrt-config
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --sbindir=/usr/bin --sysconfdir=/etc \
+    --localstatedir=/var --libexecdir=/usr/lib/gnupg \
+    --disable-nls --disable-doc --disable-ldap --disable-sqlite --disable-ntbtls --disable-gnutls \
+    --disable-dirmngr --disable-keyboxd --disable-scdaemon --disable-tpm2d --disable-gpgsm \
+    --disable-bzip2 --disable-photo-viewers --disable-wks-tools --disable-tests
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir/usr/share/doc" "$pkgdir/usr/share/info"
+'''

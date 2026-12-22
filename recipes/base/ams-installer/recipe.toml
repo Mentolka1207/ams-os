@@ -1,0 +1,16 @@
+[package]
+name = "ams-installer"
+version = "0.5"
+release = 1
+description = "Установка AMS на отдельный диск или флешку"
+license = ["MIT"]
+arch = "any"
+depends = [
+    "bash", "btrfs-progs", "coreutils", "dosfstools", "grep", "pacman", "sed", "shadow", "systemd",
+    "tzdata", "util-linux",
+]
+
+[build]
+script = '''
+install -Dm755 "$filesdir/ams-install" "$pkgdir/usr/bin/ams-install"
+'''

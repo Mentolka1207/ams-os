@@ -1,0 +1,22 @@
+[package]
+name = "npth"
+version = "1.8"
+release = 1
+description = "Потоки для GnuPG"
+url = "https://www.gnupg.org/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/npth/npth-1.8.tar.bz2"
+sha256 = "8bd24b4f23a3065d6e5b26e98aba9ce783ea4fd781069c1b35d149694e90ca3e"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la "$pkgdir/usr/share/info/dir"
+'''

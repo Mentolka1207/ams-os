@@ -1,0 +1,213 @@
+#!/usr/bin/bash
+# Установка AMS на отдельный диск или флешку. Диск занимается целиком.
+# Живая система работает из памяти, поэтому ставить можно и на ту флешку, с которой она загружена.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+repo=/usr/share/ams/repo
+target=/run/ams-target
+min_gib=8
+packages=(ams-keyring ams-release bash btrfs-progs ca-certificates coreutils curl dbus-broker
+    dosfstools gcc-libs grep iana-etc iwd kbd kmod less linux linux-firmware pacman procps-ng sed
+    shadow systemd tzdata util-linux wireless-regdb zlib)
+
+die() { printf '\nОшибка: %s\n' "$*" >&2; exit 1; }
+step() { printf '\n== %s\n' "$*"; }
+ask() { local reply; read -rp "$1" reply || die "ввод закрыт"; printf '%s' "$reply"; }
+
+cleanup() {
+    if mountpoint -q "$target"; then umount -R "$target" || true; fi
+    rm -rf "${tmp:-}"
+}
+trap cleanup EXIT
+trap 'die "установка прервана на строке $LINENO, система на диске неполная"' ERR
+tmp=$(mktemp -d)
+
+field() { lsblk -dnro "$2" "$1"; }
+
+# Пишет причину, по которой диск трогать нельзя. Пусто, если можно.
+refusal() {
+    local disk=$1 part type fs mnt
+    [ "$(field "$disk" RO)" = 0 ] || { echo "только для чтения"; return; }
+    [ "$(lsblk -dbnro SIZE "$disk")" -ge $((min_gib << 30)) ] || { echo "меньше $min_gib ГБ"; return; }
+    [ -z "$(lsblk -nro MOUNTPOINTS "$disk" | tr -d '[:space:]')" ] || { echo "используется"; return; }
+    while read -r part; do
+        type=$(field "$part" PARTTYPE)
+        fs=$(field "$part" FSTYPE)
+        case ${type,,} in
+            # Служебный раздел Microsoft и раздел восстановления Windows.
+            e3c9e316-0b5c-4db8-817d-f92df00215ae | de94bba4-06d1-4d40-a16a-bfd50179d6ac | 0x27)
+                echo "на нём Windows"; return ;;
+            c12a7328-f81f-11d2-ba4b-00a0c93ec93b)
+                mnt=$tmp/esp
+                mkdir -p "$mnt"
+                if mount -o ro "$part" "$mnt" 2> /dev/null; then
+                    if [ -e "$mnt/EFI/Microsoft" ]; then umount "$mnt"; echo "на нём Windows"; return; fi
+                    umount "$mnt"
+                fi ;;
+        esac
+        if [ "$fs" = BitLocker ]; then echo "на нём раздел BitLocker"; return; fi
+        if [ "$fs" = ntfs ] && [ "$(field "$disk" TRAN)" != usb ]; then
+            echo "на внутреннем диске есть раздел Windows"; return
+        fi
+    done < <(lsblk -nrpo NAME,TYPE "$disk" | sed -n 's/ part$//p')
+}
+
+read_password() {
+    local first second
+    while true; do
+        read -rsp "Пароль для $1: " first || die "ввод закрыт"; echo >&2
+        read -rsp "Ещё раз: " second || die "ввод закрыт"; echo >&2
+        if [ -z "$first" ]; then echo "Пустой пароль нельзя." >&2
+        elif [ "$first" != "$second" ]; then echo "Пароли не совпали." >&2
+        else printf '%s' "$first"; return; fi
+    done
+}
+
+[ "$(id -u)" = 0 ] || die "нужны права root"
+[ -d /sys/firmware/efi ] || die "компьютер загружен не через UEFI"
+[ -e "$repo/ams.db" ] || die "нет пакетов в $repo, это не установочный образ AMS"
+
+echo "Установка AMS. До подтверждения на диски ничего не пишется, выход: Ctrl+C."
+printf '\nДиски:\n'
+allowed=()
+local_time=no
+while read -r disk; do
+    case $disk in /dev/loop* | /dev/zram* | /dev/ram* | /dev/fd*) continue ;; esac
+    reason=$(refusal "$disk")
+    printf '  %-10s %8s  %s %s\n' "${disk#/dev/}" "$(field "$disk" SIZE)" \
+        "$(lsblk -dno MODEL "$disk" | sed 's/ *$//')" "${reason:+[нельзя: $reason]}"
+    if [ -z "$reason" ]; then allowed+=("${disk#/dev/}"); fi
+    # Windows держит часы компьютера по местному времени, AMS рядом с ней должна делать так же.
+    case $reason in *Windows* | *BitLocker*) local_time=yes ;; esac
+done < <(lsblk -dnrpo NAME,TYPE | sed -n 's/ disk$//p')
+[ ${#allowed[@]} -gt 0 ] || die "подходящих дисков нет. Подключи отдельный диск или флешку и запусти ams-install снова"
+
+while true; do
+    name=$(ask $'\nНа какой диск ставить? Имя из первого столбца: ')
+    for ok in "${allowed[@]}"; do [ "$ok" = "$name" ] && break 2; done
+    echo "Выбери одно из: ${allowed[*]}"
+done
+disk=/dev/$name
+
+while true; do
+    user=$(ask 'Имя пользователя, латиницей: ')
+    if ! [[ $user =~ ^[a-z_][a-z0-9_-]{0,30}$ ]]; then
+        echo "Нужны строчные латинские буквы, цифры, - и _, первой идёт буква."
+    elif getent passwd "$user" > /dev/null || getent group "$user" > /dev/null; then
+        echo "Имя $user занято системой."
+    else break; fi
+done
+user_password=$(read_password "$user")
+root_password=$(read_password "root (администратор)")
+while true; do
+    host=$(ask 'Имя компьютера [ams]: ')
+    host=${host:-ams}
+    [[ $host =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] && break
+    echo "Нужны строчные латинские буквы, цифры и дефис."
+done
+while true; do
+    zone=$(ask 'Часовой пояс, например Europe/Berlin [UTC]: ')
+    zone=${zone:-UTC}
+    [[ $zone =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] && [ -f "/usr/share/zoneinfo/$zone" ] && break
+    echo "Такого пояса нет. Список поясов: /usr/share/zoneinfo/zone1970.tab"
+done
+
+printf '\nБудет стёрто всё, что есть на этом диске:\n\n'
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MODEL "$disk"
+[ "$(ask $'\nВернуть данные будет нельзя. Чтобы стереть, введи имя диска ещё раз: ')" = "$name" ] \
+    || { echo "Отменено, диск не изменён."; exit 1; }
+
+step "Разметка $disk"
+wipefs --quiet --all "$disk"
+sfdisk --quiet --wipe always --wipe-partitions always "$disk" <<END
+label: gpt
+size=1GiB, type=uefi, name="ams-esp"
+type=linux-root-x86-64, name="ams-root"
+END
+udevadm settle
+mapfile -t parts < <(lsblk -nrpo NAME,TYPE "$disk" | sed -n 's/ part$//p')
+[ ${#parts[@]} = 2 ] || die "на $disk не появились два раздела"
+esp=${parts[0]}
+root=${parts[1]}
+mkfs.vfat -F 32 -n AMS-ESP "$esp" > /dev/null
+mkfs.btrfs --quiet --force --label ams-root "$root"
+
+# Система и /home в разных подтомах: откат системы не заденет файлы пользователя.
+options=noatime,compress=zstd:1
+mkdir -p "$target"
+mount "$root" "$target"
+btrfs --quiet subvolume create "$target/@" "$target/@home"
+umount "$target"
+mount -o "$options,subvol=@" "$root" "$target"
+mkdir -p "$target"/{efi,home,var/lib/pacman}
+mount -o "$options,subvol=@home" "$root" "$target/home"
+mount -o umask=0077 "$esp" "$target/efi"
+
+step "Пакеты"
+# Сразу после загрузки хранилище ключей ещё может создаваться, эта команда его дождётся.
+systemctl start ams-keyring.service
+cat > "$tmp/pacman.conf" <<END
+[options]
+Architecture = auto
+SigLevel = Required
+[ams]
+Server = file://$repo
+END
+pacman --config "$tmp/pacman.conf" --root "$target" --cachedir "$repo" \
+    --noconfirm --noprogressbar -Sy "${packages[@]}"
+
+step "Настройка"
+for dir in dev proc sys run; do mount --rbind --make-rslave "/$dir" "$target/$dir"; done
+inside() { chroot "$target" /usr/bin/env PATH=/usr/bin "$@"; }
+
+esp_uuid=$(field "$esp" UUID)
+root_uuid=$(field "$root" UUID)
+cat > "$target/etc/fstab" <<END
+UUID=$root_uuid / btrfs $options,subvol=@ 0 0
+UUID=$root_uuid /home btrfs $options,subvol=@home 0 0
+UUID=$esp_uuid /efi vfat umask=0077 0 2
+END
+echo "$host" > "$target/etc/hostname"
+ln -sf "../usr/share/zoneinfo/$zone" "$target/etc/localtime"
+if [ $local_time = yes ]; then printf '0.0 0 0.0\n0\nLOCAL\n' > "$target/etc/adjtime"; fi
+
+inside systemd-machine-id-setup
+inside systemd-sysusers
+inside systemd-hwdb --usr update
+inside journalctl --update-catalog
+inside systemctl preset-all
+inside systemctl --global preset-all
+inside useradd --create-home --groups wheel "$user"
+printf '%s:%s\n' "$user" "$user_password" root "$root_password" | inside chpasswd
+
+# Сети Wi-Fi, к которым подключились перед установкой, переходят в новую систему.
+if compgen -G '/var/lib/iwd/*.*' > /dev/null; then
+    install -d -m 700 "$target/var/lib/iwd"
+    cp -p /var/lib/iwd/*.* "$target/var/lib/iwd/"
+fi
+
+step "Загрузчик"
+mkdir -p "$target/etc/kernel"
+echo "layout=bls" > "$target/etc/kernel/install.conf"
+echo "root=PARTUUID=$(field "$root" PARTUUID) rootfstype=btrfs rootflags=subvol=@ rootwait rw" \
+    "systemd.gpt_auto=no" > "$target/etc/kernel/cmdline"
+# Записи в прошивке не меняем: порядок загрузки остаётся прежним, AMS выбирают в меню загрузки.
+inside bootctl install --esp-path=/efi --variables=no
+printf 'timeout 3\nconsole-mode keep\n' > "$target/efi/loader/loader.conf"
+for kernel in "$target"/usr/lib/modules/*/vmlinuz; do
+    version=$(basename "$(dirname "$kernel")")
+    inside kernel-install add "$version" "/usr/lib/modules/$version/vmlinuz"
+done
+[ -e "$target/efi/EFI/BOOT/BOOTX64.EFI" ] || die "загрузчик не записался"
+compgen -G "$target/efi/loader/entries/*.conf" > /dev/null || die "ядро не попало в меню загрузчика"
+
+step "Запись на диск"
+sync
+umount -R "$target"
+trap - ERR
+cat <<END
+
+AMS установлена на $disk.
+Перезагрузка: reboot. В меню загрузки компьютера выбери этот диск.
+END

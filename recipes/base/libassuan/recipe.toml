@@ -1,0 +1,23 @@
+[package]
+name = "libassuan"
+version = "3.0.2"
+release = 1
+description = "Обмен между программами GnuPG"
+url = "https://www.gnupg.org/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "libgpg-error"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/libassuan/libassuan-3.0.2.tar.bz2"
+sha256 = "d2931cdad266e633510f9970e1a2f346055e351bb19f9b78912475b8074c36f6"
+
+[build]
+script = '''
+cd "$name-$version"
+export GPGRT_CONFIG=/sysroot/usr/bin/gpgrt-config
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-doc
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la "$pkgdir/usr/share/info/dir"
+'''

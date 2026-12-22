@@ -1,0 +1,26 @@
+[package]
+name = "tzdata"
+version = "2026f"
+release = 1
+description = "Часовые пояса"
+url = "https://www.iana.org/time-zones"
+license = ["LicenseRef-PublicDomain"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+git = "https://github.com/eggert/tz"
+tag = "2026f"
+commit = "a6cb1a1cebcc96269a02b25323c1a9424e3349a8"
+
+[build]
+script = '''
+cd "tz-$version"
+# zic своей же версии собирается для хоста, поэтому результат не зависит от zic на нём.
+make zic
+zone="$pkgdir/usr/share/zoneinfo"
+mkdir -p "$zone"
+./zic -b slim -d "$zone" africa antarctica asia australasia europe northamerica southamerica \
+    etcetera backward factory
+install -m644 -t "$zone" iso3166.tab zone1970.tab
+'''

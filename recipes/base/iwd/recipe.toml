@@ -1,0 +1,28 @@
+[package]
+name = "iwd"
+version = "3.12"
+release = 1
+description = "Подключение к Wi-Fi: служба iwd и программа iwctl"
+url = "https://git.kernel.org/pub/scm/network/wireless/iwd.git"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "readline", "dbus-broker", "systemd", "wireless-regdb"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/network/wireless/iwd-3.12.tar.xz"
+sha256 = "d89a5e45c7180170e19be828f9e944a768c593758094fc57a358d0e7c4cb1a49"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc \
+    --localstatedir=/var --libexecdir=/usr/lib/iwd --disable-manual-pages \
+    --with-dbus-datadir=/usr/share --with-dbus-busdir=/usr/share/dbus-1/system-services \
+    --with-systemd-unitdir=/usr/lib/systemd/system \
+    --with-systemd-networkdir=/usr/lib/systemd/network \
+    --with-systemd-modloaddir=/usr/lib/modules-load.d
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+# iwd отвечает за подключение, адрес по DHCP получает systemd-networkd.
+install -Dm644 "$filesdir/89-wlan.network" "$pkgdir/usr/lib/systemd/network/89-wlan.network"
+'''

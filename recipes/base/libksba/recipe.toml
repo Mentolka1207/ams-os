@@ -1,0 +1,23 @@
+[package]
+name = "libksba"
+version = "1.9.2"
+release = 1
+description = "Сертификаты X.509 для GnuPG"
+url = "https://www.gnupg.org/"
+license = ["LGPL-3.0-or-later", "GPL-2.0-or-later"]
+depends = ["glibc", "libgpg-error"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/libksba/libksba-1.9.2.tar.bz2"
+sha256 = "c7e7cf0fa8c556bcd80758bf2dc842bc023fd07461ea684789029db4252c1122"
+
+[build]
+script = '''
+cd "$name-$version"
+export GPGRT_CONFIG=/sysroot/usr/bin/gpgrt-config
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-doc
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la "$pkgdir/usr/share/info/dir"
+'''

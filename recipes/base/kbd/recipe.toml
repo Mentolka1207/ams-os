@@ -1,0 +1,26 @@
+[package]
+name = "kbd"
+version = "2.10.0"
+release = 1
+description = "Шрифты и раскладки текстовой консоли"
+url = "https://kbd-project.org/"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc", "zlib"]
+makedepends = ["cross-gcc"]
+backup = ["etc/vconsole.conf"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.xz"
+sha256 = "6e5ca4f8d76ee9e3a8db700b667f13e12aac9933828a64e1aaad93d26be9b479"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-nls --disable-vlock \
+    --disable-tests --disable-static --with-zlib --without-bzip2 --without-lzma --without-zstd
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir/usr/share/man"
+# Во встроенном шрифте ядра нет кириллицы.
+install -Dm644 "$filesdir/vconsole.conf" "$pkgdir/etc/vconsole.conf"
+'''

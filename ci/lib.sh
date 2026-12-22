@@ -1,0 +1,110 @@
+# Общее для ci/vm.sh и ci/iso-test.sh. Подключается через source из корня репозитория.
+# shellcheck shell=bash
+# shellcheck disable=SC2034  # переменные нужны тем, кто подключает файл
+
+find_file() {
+    local f
+    for f in "$@"; do [ -f "$f" ] && { echo "$f"; return; }; done
+    echo "не найдена прошивка OVMF" >&2
+    exit 1
+}
+ovmf_code=$(find_file /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd)
+ovmf_vars=$(find_file /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/edk2/x64/OVMF_VARS.4m.fd)
+
+tmp=$(mktemp -d)
+server=
+trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$tmp"' EXIT
+cp "$ovmf_vars" "$tmp/vars.fd"
+
+# Репозиторий для pacman: виртуальная машина видит этот компьютер как 10.0.2.2.
+serve_repo() {
+    local repo port
+    repo=out/repo/$(uname -m)
+    port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    python3 -m http.server --bind 127.0.0.1 --directory "$repo" "$port" > "$tmp/http.log" 2>&1 &
+    server=$!
+    tmpfiles="f /etc/pacman.d/vm.conf 0644 root root - [ams]\\nServer = http://10.0.2.2:$port\\n"
+}
+
+args=(-machine q35 -smp 2 -nographic -no-reboot
+    -drive "if=pflash,format=raw,readonly=on,file=$ovmf_code"
+    -drive "if=pflash,format=raw,file=$tmp/vars.fd"
+    -netdev user,id=net -device virtio-net-pci,netdev=net,romfile=
+    -device virtio-rng-pci)
+if [ -w /dev/kvm ]; then args+=(-accel kvm -cpu host); else args+=(-accel tcg -cpu max); fi
+
+credential() { printf 'type=11,value=io.systemd.credential.binary:%s=%s' "$1" "$(base64 -w0)"; }
+
+# Служба, которая выполняет скрипт и выключает машину. Передаётся снаружи, в образе её нет.
+# Пишет во второй порт: на первом живёт приглашение входа и при старте сбрасывает его.
+test_unit() {
+    cat <<END
+[Unit]
+Description=AMS test
+After=multi-user.target
+[Service]
+Type=exec
+ExecStart=/usr/bin/bash -c "echo $(base64 -w0 <<< "$1") | base64 -d | bash"
+ExecStopPost=/usr/bin/systemctl poweroff --no-block
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS1
+END
+}
+
+# run_test <имя журнала> <скрипт> [параметры QEMU]
+run_test() {
+    local log=out/logs/$1.log result=out/logs/$1-test.log script=$2
+    shift 2
+    mkdir -p out/logs
+    rm -f "$result"
+    timeout "${BOOT_TIMEOUT:-600}" qemu-system-x86_64 "${args[@]}" "$@" \
+        -serial mon:stdio -serial "file:$result" \
+        -smbios "$(test_unit "$script" | credential systemd.extra-unit.ams-test.service)" \
+        -smbios "$(printf '[Unit]\nWants=ams-test.service\n' | credential systemd.unit-dropin.multi-user.target)" \
+        < /dev/null > "$log" 2>&1 || true
+    tr -d '\r' < "$result" | grep -a 'AMS-TEST' || true
+    if ! grep -aq 'AMS-TEST-RESULT=PASS' "$result"; then
+        tail -n 40 "$log"
+        echo "ОШИБКА: загрузка не прошла проверку, журналы $log и $result" >&2
+        exit 1
+    fi
+}
+
+# Начало каждого скрипта проверки внутри AMS.
+test_head='
+set -u
+fail=0
+ok() { echo "AMS-TEST ok: $*"; }
+bad() { echo "AMS-TEST FAIL: $*"; fail=1; }
+finish() { [ $fail = 0 ] && echo AMS-TEST-RESULT=PASS || echo AMS-TEST-RESULT=FAIL; }
+# Подпись проверяет pacman: целый пакет ставится, подменённый нет.
+check_signatures() {
+    pacman -R --noconfirm --noprogressbar less && [ ! -e /usr/bin/less ] \
+        && pacman -Sy --noconfirm --noprogressbar less && pacman -Qkk less && less --version > /dev/null \
+        && ok "pacman удаляет и ставит подписанные пакеты" || bad "pacman"
+    local dir=/var/tmp/tampered file
+    mkdir -p $dir
+    file=$(pacman -Sp less)
+    curl -sSf --output-dir $dir -O "$file" -O "$file.sig"
+    file=$dir/${file##*/}
+    pacman -Up "$file" > /dev/null && ok "верная подпись файла принята" || bad "верная подпись файла отвергнута"
+    printf x >> "$file"
+    if pacman -U --noconfirm --noprogressbar "$file"; then bad "подменённый пакет установился"
+    else ok "подменённый пакет отвергнут"; fi
+    rm -f "$file.sig"
+    if pacman -U --noconfirm --noprogressbar "$file"; then bad "пакет без подписи установился"
+    else ok "пакет без подписи отвергнут"; fi
+}
+console_on_screen() {
+    grep -q "frame buffer" /sys/class/vtconsole/vtcon1/name \
+        && [ "$(cat /sys/class/vtconsole/vtcon1/bind)" = 1 ] && ok "консоль на экране" || bad "на экране нет консоли"
+    setfont -C /dev/tty1 -O /tmp/font && [ "$(stat -c %s /tmp/font)" -gt 10000 ] && ok "шрифт консоли" || bad "шрифт консоли"
+}
+check_units() {
+    local state failed
+    state=$(systemctl is-system-running --wait)
+    failed=$(systemctl --failed --no-legend --plain --no-pager)
+    [ -z "$failed" ] && ok "упавших служб нет, состояние $state" || { bad "$failed"; journalctl --no-pager -b -n 40 $(printf -- " -u %s" $(cut -d" " -f1 <<< "$failed")); }
+}
+'

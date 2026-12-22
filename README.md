@@ -1,8 +1,8 @@
 # AMS
 
-Настольная операционная система на ядре Linux, собранная с нуля. Идёт этап 1: AMS загружается в
-QEMU через UEFI, получает адрес по проводной сети и ставит пакеты через pacman. Графики и установки
-на диск пока нет.
+Настольная операционная система на ядре Linux, собранная с нуля. Идёт этап 1: AMS ставится с флешки
+на отдельный диск, подключается к сети, в том числе по Wi-Fi, и принимает только подписанные пакеты.
+Графики пока нет.
 
 ## Быстрый старт
 
@@ -14,14 +14,16 @@ sudo apt install build-essential curl git bubblewrap libarchive-tools zstd \
     python3 bc xz-utils file rustup \
     meson ninja-build gperf pkg-config python3-pyelftools python3-jinja2 \
     libelf-dev libssl-dev kmod cpio \
-    qemu-system-x86 ovmf systemd-boot systemd-ukify btrfs-progs dosfstools mtools
+    qemu-system-x86 ovmf systemd-boot systemd-ukify btrfs-progs dosfstools mtools \
+    gnupg xorriso fdisk
 rustup default stable
 git clone --branch v27.1 https://github.com/systemd/mkosi ../mkosi
+ci/key.sh        # один раз: ключ подписи пакетов
 MKOSI=$PWD/../mkosi/bin/mkosi ci/check.sh
 ```
 
 `ci/check.sh` проверяет код, собирает все пакеты, сверяет повторную сборку побайтно, собирает
-загрузочный диск `out/image/ams.raw` и загружает его в QEMU.
+загрузочный диск `out/image/ams.raw` и установочный образ `out/iso/ams.iso` и проверяет оба в QEMU.
 
 Первый запуск собирает GCC дважды и ядро: на 2 ядрах это около полутора часов. Дальше `forge`
 пересобирает только то, что изменилось. Если сборке не хватает памяти, ограничь потоки:
@@ -45,6 +47,26 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 (cd out/repo/x86_64 && sha256sum -c ../../../ci/hashes-x86_64.txt)
 ```
 
+Пакет `ams-keyring` в эталон не входит: он содержит твой ключ.
+
+## Ключ подписи
+
+`ci/key.sh` создаёт ключ в `~/.local/share/ams-keys`, другой каталог задаёт `AMS_KEYS`. Открытая часть
+попадает в `recipes/base/ams-keyring/files`, её нужно закоммитить. Закрытую часть в git класть нельзя,
+но нужна её копия вне компьютера: без неё нельзя выпустить обновления, которые примет установленная AMS.
+
+## Установка на компьютер
+
+Нужны UEFI с выключенным Secure Boot, 3 ГБ памяти и отдельный диск или флешка от 8 ГБ.
+
+1. Запиши `out/iso/ams.iso` на флешку целиком (Rufus в режиме DD или `dd`). Всё, что на ней было,
+   сотрётся.
+2. Загрузись с неё через меню загрузки компьютера и набери `ams-install`.
+3. Выбери диск. Можно и саму эту флешку: установочная система уже в памяти.
+
+Диск займётся целиком. Диски с Windows установщик показывает, но выбрать не даёт. Порядок загрузки в
+прошивке не меняется, AMS выбирают в том же меню загрузки.
+
 ## Что где лежит
 
 | Каталог | Содержимое |
@@ -52,7 +74,8 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 | `recipes/base/` | Рецепты пакетов системы |
 | `recipes/toolchain/` | Компилятор для сборки AMS, в систему не попадает |
 | `tools/forge/` | Сборщик рецептов на Rust |
-| `image/` | Загрузочный диск для mkosi |
+| `image/` | Загрузочный диск для QEMU |
+| `iso/` | Установочный образ |
 | `ci/` | Полная проверка и запуск в QEMU |
 | `docs/adr/` | Принятые решения и их причины |
 | `out/` | Результаты сборки, в git не попадает |

@@ -42,7 +42,7 @@ enum Cmd {
         #[arg(long, requires = "packages")]
         force: bool,
     },
-    /// Обновить базу репозитория pacman.
+    /// Подписать пакеты и обновить базу репозитория pacman.
     Repo,
 }
 
@@ -67,8 +67,14 @@ fn main() -> Result<()> {
         Ok(v) => v.parse().context("SOURCE_DATE_EPOCH должен быть числом")?,
         Err(_) => DEFAULT_EPOCH,
     };
+    let keys = match std::env::var_os("AMS_KEYS") {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(std::env::var_os("HOME").context("не задан HOME")?)
+            .join(".local/share/ams-keys"),
+    };
     let env = builder::Env {
         root,
+        keys,
         arch: cli.arch,
         jobs: cli.jobs.map_or_else(
             || std::thread::available_parallelism().map_or(1, |n| n.get()),

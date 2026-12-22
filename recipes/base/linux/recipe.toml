@@ -1,11 +1,11 @@
 [package]
 name = "linux"
 version = "7.4"
-release = 2
+release = 3
 description = "Ядро Linux и его модули"
 url = "https://www.kernel.org/"
 license = ["GPL-2.0-only"]
-depends = ["filesystem", "kmod"]
+depends = ["filesystem", "kmod", "bash"]
 makedepends = ["cross-gcc"]
 
 [[source]]
@@ -40,4 +40,9 @@ release=$(make -s kernelrelease)
 make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 modules_install
 rm -f "$pkgdir/usr/lib/modules/$release"/{build,source}
 install -Dm644 $kimage "$pkgdir/usr/lib/modules/$release/vmlinuz"
+
+# На установленной системе новое ядро само попадает на загрузочный раздел.
+install -Dm755 "$filesdir/kernel-update" "$pkgdir/usr/lib/ams/kernel-update"
+install -Dm644 -t "$pkgdir/usr/share/libalpm/hooks" \
+    "$filesdir/60-kernel-remove.hook" "$filesdir/90-kernel-add.hook"
 '''

@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# Вызывают хуки pacman: kernel-update add|remove, пути к ядрам приходят на stdin.
+set -eu
+# В образе для ВМ и при установке загрузчика ещё нет, там ядро ставят mkosi и ams-install.
+[ -e /efi/loader/loader.conf ] || exit 0
+while read -r path; do
+    version=${path#usr/lib/modules/}
+    version=${version%/vmlinuz}
+    case $1 in
+        add) kernel-install add "$version" "/$path" ;;
+        remove) kernel-install remove "$version" ;;
+    esac
+done
