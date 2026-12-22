@@ -18,4 +18,6 @@ cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-nls --disable-perl-regexp
 make -j$JOBS
 make DESTDIR="$pkgdir" install
+# Общий указатель info появляется, если на хосте есть install-info, и конфликтует между пакетами.
+rm -f "$pkgdir/usr/share/info/dir"
 '''

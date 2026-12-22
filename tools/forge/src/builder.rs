@@ -421,6 +421,10 @@ fn check_layout(pkg: &Path, recipe: &Recipe) -> Result<()> {
         !pkg.join("usr/local").exists(),
         "{name}: файлы в /usr/local"
     );
+    ensure!(
+        !pkg.join("usr/share/info/dir").exists(),
+        "{name}: /usr/share/info/dir общий для всех пакетов, удали его в рецепте"
+    );
     Ok(())
 }
 
@@ -485,6 +489,7 @@ mod tests {
             "usr/sbin",
             "usr/lib64",
             "usr/local",
+            "usr/share/info/dir",
         ] {
             assert!(!check(bad, false), "должно быть отклонено: {bad}");
         }

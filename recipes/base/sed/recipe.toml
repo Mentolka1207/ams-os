@@ -19,4 +19,6 @@ cd "$name-$version"
     --disable-nls --disable-acl --without-selinux
 make -j$JOBS
 make DESTDIR="$pkgdir" install
+# Общий указатель info появляется, если на хосте есть install-info, и конфликтует между пакетами.
+rm -f "$pkgdir/usr/share/info/dir"
 '''
