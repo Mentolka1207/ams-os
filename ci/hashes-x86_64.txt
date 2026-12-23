@@ -1,4 +1,3 @@
-a51a2dc538789d059ab55dc6c76b556a1351a2c416d9bf610715f52b286fc9f1  ams-installer-0.5-1-any.pkg.tar.zst
 1e1b8d5873e8a31ecc66dc4d04f9b42cd8f75f3fdfeff5a8a8875efdc26e6cae  ams-release-0.1-2-any.pkg.tar.zst
 9f27463c0646bf2bf9681ba38367acb859292a52ef94263e4583bbc9842749cf  bash-5.3-1-x86_64.pkg.tar.zst
 f32bad2fa5d027b82ee1e63c9274c915ca1e81b102a04d40df15f6009a6eeddd  btrfs-progs-7.3-1-x86_64.pkg.tar.zst

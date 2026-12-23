@@ -1,12 +1,12 @@
 [package]
 name = "ams-installer"
 version = "0.5"
-release = 1
+release = 2
 description = "Установка AMS на отдельный диск или флешку"
 license = ["MIT"]
 arch = "any"
 depends = [
-    "bash", "btrfs-progs", "coreutils", "dosfstools", "grep", "pacman", "sed", "shadow", "systemd",
+    "ams-keyring", "bash", "btrfs-progs", "coreutils", "dosfstools", "grep", "pacman", "sed", "shadow", "systemd",
     "tzdata", "util-linux",
 ]
 

@@ -5,6 +5,7 @@ ConditionPathExists=!/etc/pacman.d/gnupg/.ams-ready
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+ExecStart=/usr/bin/install -Dm644 /usr/share/ams/gpg.conf /etc/pacman.d/gnupg/gpg.conf
 ExecStart=/usr/bin/pacman-key --init
 ExecStart=/usr/bin/pacman-key --populate ams
 ExecStart=/usr/bin/touch /etc/pacman.d/gnupg/.ams-ready

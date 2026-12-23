@@ -52,8 +52,14 @@ grep -q 'nvme0n1 .*нельзя: на нём Windows' /tmp/refused && grep -q '^
 printf 'sda\nmaxim\nпароль\nпароль\nroot-pw\nroot-pw\ntest-host\nEurope/Berlin\nno\n' | ams-install > /tmp/cancelled 2>&1
 grep -q 'диск не изменён' /tmp/cancelled && [ -z "$(lsblk -nro LABEL /dev/sda | grep ams-root)" ] \
     && ok "без подтверждения ничего не стирается" || bad "отмена"
+# Часы спешат на два часа и возвращаются назад, как только установщик создал свой ключ.
+systemctl stop systemd-timesyncd
+date -s '+2 hours' > /dev/null
+(until compgen -G '/tmp/tmp.*/gnupg/private-keys-v1.d/*.key' > /dev/null; do sleep 0.05; done
+    date -s '-2 hours' > /dev/null; touch /tmp/clock-back) &
 if printf 'sda\nmaxim\nпароль\nпароль\nroot-pw\nroot-pw\ntest-host\nEurope/Berlin\nsda\n' | ams-install > /tmp/log 2>&1
 then ok "установка закончена"; else cat /tmp/log; bad "установка"; fi
+[ -e /tmp/clock-back ] && ok "скачок часов во время установки не помешал" || bad "часы не переводились"
 check_units
 finish
 END

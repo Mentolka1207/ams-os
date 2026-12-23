@@ -17,6 +17,7 @@ ask() { local reply; read -rp "$1" reply || die "ввод закрыт"; printf 
 
 cleanup() {
     if mountpoint -q "$target"; then umount -R "$target" || true; fi
+    if [ -d "${tmp:-}/gnupg" ]; then gpgconf --homedir "$tmp/gnupg" --kill all || true; fi
     rm -rf "${tmp:-}"
 }
 trap cleanup EXIT
@@ -145,12 +146,15 @@ mount -o "$options,subvol=@home" "$root" "$target/home"
 mount -o umask=0077 "$esp" "$target/efi"
 
 step "Пакеты"
-# Сразу после загрузки хранилище ключей ещё может создаваться, эта команда его дождётся.
-systemctl start ams-keyring.service
+# Своё хранилище ключей: системное создаётся при загрузке, пока часы ещё не сверены по сети.
+install -Dm644 /usr/share/ams/gpg.conf "$tmp/gnupg/gpg.conf"
+pacman-key --gpgdir "$tmp/gnupg" --init
+pacman-key --gpgdir "$tmp/gnupg" --populate ams
 cat > "$tmp/pacman.conf" <<END
 [options]
 Architecture = auto
 SigLevel = Required
+GPGDir = $tmp/gnupg
 [ams]
 Server = file://$repo
 END
