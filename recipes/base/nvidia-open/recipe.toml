@@ -25,7 +25,7 @@ release=${modules##*/}
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d @$SOURCE_DATE_EPOCH)"
 export KBUILD_BUILD_USER=ams KBUILD_BUILD_HOST=ams KBUILD_BUILD_VERSION=1
 rust=/usr/lib/rust-1.85/bin
-kernel=(ARCH=x86 CROSS_COMPILE=$TARGET- RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85 RUSTFMT=$rust/rustfmt
+kernel=(ARCH=x86 CROSS_COMPILE=$TARGET- HOSTRUSTC=rustc-1.85 RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85 RUSTFMT=$rust/rustfmt
     BINDGEN=bindgen-0.71 RUST_LIB_SRC=$(echo /usr/src/rustc-1.85*/library))
 
 # Дерево ядра с теми же настройками, с которыми собран пакет linux.

@@ -25,7 +25,7 @@ export KBUILD_BUILD_TIMESTAMP="$(date -u -d @$SOURCE_DATE_EPOCH)"
 export KBUILD_BUILD_USER=ams KBUILD_BUILD_HOST=ams KBUILD_BUILD_VERSION=1
 
 # Rust нужен только драйверу Nova. Версии как в Documentation/rust/quick-start.rst для Ubuntu 24.04.
-rust=(RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85 RUSTFMT=/usr/lib/rust-1.85/bin/rustfmt BINDGEN=bindgen-0.71
+rust=(HOSTRUSTC=rustc-1.85 RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85 RUSTFMT=/usr/lib/rust-1.85/bin/rustfmt BINDGEN=bindgen-0.71
     RUST_LIB_SRC=$(echo /usr/src/rustc-1.85*/library))
 make "${rust[@]}" rustavailable
 make "${rust[@]}" defconfig

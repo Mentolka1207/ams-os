@@ -11,12 +11,15 @@
 ```sh
 sudo apt install build-essential curl git bubblewrap libarchive-tools zstd \
     pacman-package-manager makepkg gawk bison flex texinfo gettext \
-    python3 bc xz-utils file rustup \
+    python3 bc xz-utils file \
     meson ninja-build gperf pkg-config python3-pyelftools python3-jinja2 \
     libelf-dev libssl-dev kmod cpio \
     qemu-system-x86 ovmf ovmf-legacy systemd-boot systemd-ukify btrfs-progs dosfstools mtools \
     gnupg xorriso fdisk autoconf automake autopoint libtool \
     rustc-1.85 rust-1.85-src bindgen-0.71
+# Не пакет rustup из Ubuntu: он несовместим с rustc, который нужен bindgen-0.71
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
 rustup default stable
 git clone --branch v27.1 https://github.com/systemd/mkosi ../mkosi
 ci/key.sh        # один раз: ключ подписи пакетов
