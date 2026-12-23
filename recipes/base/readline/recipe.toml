@@ -18,6 +18,9 @@ cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --with-curses \
     --disable-install-examples
 make -j$JOBS SHLIB_LIBS=-lncursesw
-make DESTDIR="$pkgdir" install
+# Если часы сдвинулись, install собирает библиотеку ещё раз, поэтому параметр нужен и здесь.
+make DESTDIR="$pkgdir" SHLIB_LIBS=-lncursesw install
+$TARGET-readelf -d "$pkgdir/usr/lib/libreadline.so" | grep -q 'NEEDED.*libncursesw' ||
+    { echo "libreadline собралась без связи с libncursesw"; exit 1; }
 rm -rf "$pkgdir/usr/share/info" "$pkgdir/usr/share/doc"
 '''
