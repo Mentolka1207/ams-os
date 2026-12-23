@@ -1,0 +1,27 @@
+[package]
+name = "wayland-protocols"
+version = "1.47"
+release = 1
+description = "Описания дополнительных протоколов Wayland"
+url = "https://gitlab.freedesktop.org/wayland/wayland-protocols"
+license = ["MIT"]
+depends = ["filesystem"]
+makedepends = ["cross-gcc", "wayland-scanner"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland-protocols/wayland-protocols_1.47.orig.tar.xz"
+sha256 = "5fd4349bcbc9bab9a46f8cf77d1f434296a7a052c87440a094f63fcf62a58e20"
+
+[build]
+script = '''
+cd "$name-$version"
+# Генератор кода Wayland работает на хосте и лежит в /tools, см. recipes/toolchain/wayland-scanner.
+export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
+# Для библиотек AMS meson берёт /sysroot из cross.ini, а к /tools его дописывать нельзя.
+unset PKG_CONFIG_SYSROOT_DIR
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D tests=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -1,0 +1,23 @@
+[package]
+name = "libevdev"
+version = "1.13.6"
+release = 1
+description = "События клавиатур и мышей"
+url = "https://www.freedesktop.org/wiki/Software/libevdev/"
+license = ["MIT"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevdev/libevdev_1.13.6+dfsg.orig.tar.xz"
+sha256 = "6643222f13cfbead0e30b8b74600f6d335f6ebb1ad8cbaf85783e36886689071"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D tests=disabled -D tools=disabled -D documentation=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

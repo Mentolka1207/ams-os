@@ -1,0 +1,22 @@
+[package]
+name = "wayland-scanner"
+version = "1.24.0"
+release = 1
+description = "Генератор кода протоколов Wayland для сборки"
+url = "https://gitlab.freedesktop.org/wayland/wayland"
+license = ["MIT"]
+bootstrap = true
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/wayland_1.24.0.orig.tar.gz"
+sha256 = "c6d416e207d4d80d2577c316ce1554062b37f6e8776f81f25fb4f5a3515590f7"
+
+[build]
+script = '''
+cd "wayland-$version"
+meson setup build --prefix=/tools --libdir=lib --buildtype=release --wrap-mode=nodownload \
+    -D libraries=false -D tests=false -D documentation=false -D dtd_validation=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+rm -rf "$pkgdir/tools/share"
+'''

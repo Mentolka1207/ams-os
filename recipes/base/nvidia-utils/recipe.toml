@@ -1,11 +1,11 @@
 [package]
 name = "nvidia-utils"
 version = "620.73.04"
-release = 1
-description = "CUDA, nvidia-smi и прошивка официального драйвера NVIDIA"
+release = 2
+description = "CUDA, OpenGL для Wayland, nvidia-smi и прошивка официального драйвера NVIDIA"
 url = "https://www.nvidia.com/en-us/drivers/unix/"
 license = ["LicenseRef-NVIDIA-graphics-drivers"]
-depends = ["glibc", "gcc-libs", "nvidia-modprobe", "nvidia-open"]
+depends = ["glibc", "gcc-libs", "libdrm", "libglvnd", "mesa", "nvidia-modprobe", "nvidia-open", "wayland"]
 
 [[source]]
 url = "https://archive.ubuntu.com/ubuntu/pool/restricted/n/nvidia-graphics-drivers-620/nvidia-firmware-620-620.73.04_620.73.04-0ubuntu0.24.04.1_amd64.deb"
@@ -14,6 +14,10 @@ sha256 = "2c9cd660fc3c307bff361f4e9bb727cad8909341a65c9be4cc564935ce9e1858"
 [[source]]
 url = "https://archive.ubuntu.com/ubuntu/pool/restricted/n/nvidia-graphics-drivers-620/libnvidia-compute-620_620.73.04-0ubuntu0.24.04.1_amd64.deb"
 sha256 = "05994ab986d01d8259e21ebf2854922782b35a56965357f5f2ae8a1fcad3fb7a"
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/restricted/n/nvidia-graphics-drivers-620/libnvidia-extra-620_620.73.04-0ubuntu0.24.04.1_amd64.deb"
+sha256 = "741b2eabc994a45ca52576eda3bcc71e0d57cc2b517b0724bbe0aacb5f10b600"
 
 [[source]]
 url = "https://archive.ubuntu.com/ubuntu/pool/restricted/n/nvidia-graphics-drivers-620/libnvidia-gl-620_620.73.04-0ubuntu0.24.04.1_amd64.deb"
@@ -34,9 +38,24 @@ done
 install -d "$pkgdir"/usr/{bin,lib}
 cp -r lib/firmware "$pkgdir/usr/lib/"
 install -m755 -t "$pkgdir/usr/bin" usr/bin/nvidia-smi
-# Только то, что нужно CUDA. Библиотеки OpenGL и Vulkan появятся вместе с графикой.
+lib64=usr/lib/x86_64-linux-gnu
+# CUDA.
 for lib in cuda cudadebugger nvidia-ml nvidia-nvvm nvidia-nvvm70 nvidia-ptxjitcompiler nvidia-gpucomp; do
-    cp -d usr/lib/x86_64-linux-gnu/lib$lib.so* "$pkgdir/usr/lib/"
+    cp -d $lib64/lib$lib.so* "$pkgdir/usr/lib/"
 done
+# OpenGL ES и EGL для Wayland. Библиотек для X11 и Vulkan здесь нет.
+for lib in EGL_nvidia GLESv2_nvidia nvidia-eglcore nvidia-glsi nvidia-tls nvidia-allocator nvidia-egl-gbm nvidia-egl-wayland2; do
+    cp -d $lib64/lib$lib.so* "$pkgdir/usr/lib/"
+done
+# В Ubuntu эти две ссылки создаёт ldconfig при установке.
+for lib in nvidia-egl-gbm nvidia-egl-wayland2; do
+    ln -s "$(basename $lib64/lib$lib.so.1.*)" "$pkgdir/usr/lib/lib$lib.so.1"
+done
+# Через этот файл libgbm из Mesa находит драйвер NVIDIA.
+install -d "$pkgdir/usr/lib/gbm"
+cp -d $lib64/gbm/nvidia-drm_gbm.so "$pkgdir/usr/lib/gbm/"
+install -Dm644 -t "$pkgdir/usr/share/glvnd/egl_vendor.d" usr/share/glvnd/egl_vendor.d/10_nvidia.json
+install -Dm644 -t "$pkgdir/usr/share/egl/egl_external_platform.d" \
+    usr/share/egl/egl_external_platform.d/{09_nvidia_wayland2,15_nvidia_gbm}.json
 install -Dm644 usr/share/doc/nvidia-utils-620/copyright "$pkgdir/usr/share/licenses/$name/LICENSE"
 '''

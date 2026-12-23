@@ -1,0 +1,24 @@
+[package]
+name = "cairo"
+version = "1.18.4"
+release = 1
+description = "Векторная графика"
+url = "https://cairographics.org/"
+license = ["LGPL-2.1-only OR MPL-1.1"]
+depends = ["glibc", "fontconfig", "freetype", "glib2", "libpng", "pixman", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/c/cairo/cairo_1.18.4.orig.tar.xz"
+sha256 = "445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D fontconfig=enabled -D freetype=enabled -D png=enabled -D zlib=enabled -D glib=enabled \
+    -D xcb=disabled -D xlib=disabled -D tests=disabled -D lzo=disabled -D spectre=disabled -D symbol-lookup=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

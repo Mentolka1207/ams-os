@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Запуск AMS в QEMU.
 #   ci/vm.sh        консоль с входом под root, выход: poweroff или Ctrl-A X
-#   ci/vm.sh test   автотест: загрузиться, проверить систему и драйверы, повторить на устройствах VMware
+#   ci/vm.sh niri   окно с рабочим столом niri под пользователем tester, пароля у него нет
+#   ci/vm.sh test   автотест: загрузиться, проверить систему, рабочий стол и драйверы, повторить на устройствах VMware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -15,6 +16,48 @@ args+=(-m 2048
     -drive "if=none,id=disk,format=raw,snapshot=on,file=$disk"
     -device virtio-blk-pci,drive=disk,bootindex=1
     -smbios "$(printf '%s\n' "$tmpfiles" | credential tmpfiles.extra)")
+
+# niri рисует только через видеокарту. В QEMU её заменяет virtio, рисует этот компьютер.
+gpu=(-vga none -device virtio-vga-gl -device virtio-tablet-pci -device virtio-keyboard-pci)
+# Без пользователя служба с User= не начнётся, поэтому его создаёт отдельная.
+user_unit=$(cat <<'END'
+[Unit]
+Description=Пользователь tester для проверки
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/useradd --create-home --groups audio,video,render tester
+END
+)
+# Пользователь входит на первой консоли, как за настоящим компьютером, и запускает niri-session.
+desktop_unit=$(cat <<'END'
+[Unit]
+Description=Рабочий стол niri для проверки
+After=multi-user.target desktop-user.service
+Requires=desktop-user.service
+Conflicts=getty@tty1.service
+[Service]
+User=tester
+PAMName=login
+WorkingDirectory=/home/tester
+Environment=XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_TYPE=tty SHELL=/usr/bin/bash
+TTYPath=/dev/tty1
+TTYReset=yes
+StandardInput=tty
+StandardOutput=journal
+ExecStart=/usr/bin/bash -l -c niri-session
+END
+)
+desktop_args=(-smbios "$(credential systemd.extra-unit.desktop-user.service <<< "$user_unit")"
+    -smbios "$(credential systemd.extra-unit.desktop.service <<< "$desktop_unit")")
+
+if [ "${1:-}" = niri ]; then
+    # -nographic отключает окно, поэтому консоль настраиваем сами.
+    for i in "${!args[@]}"; do if [ "${args[i]}" = -nographic ]; then unset "args[i]"; fi; done
+    qemu-system-x86_64 "${args[@]}" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on -serial mon:stdio \
+        -smbios "$(printf '[Unit]\nWants=desktop.service\n' | credential systemd.unit-dropin.multi-user.target)"
+    exit
+fi
 
 if [ "${1:-}" != test ]; then
     # Пароль root в образе закрыт. Вход без пароля даёт только эта ВМ, через её прошивку.
@@ -104,6 +147,60 @@ finish
 END
 )
 run_test boot "$test_head$script" -smbios "type=11,value=io.systemd.credential:agetty.autologin=root"
+
+echo "Рабочий стол niri"
+desktop=$(cat <<'END'
+[ -e /dev/dri/renderD128 ] && ok "видеокарта с ускорением" || bad "нет /dev/dri/renderD128"
+systemctl start desktop.service || bad "вход на первой консоли"
+uid=$(id -u tester)
+as_tester() { su tester -c "cd; XDG_RUNTIME_DIR=/run/user/$uid NIRI_SOCKET=$(compgen -G "/run/user/$uid/niri.*.sock" | head -n 1) ${*@Q}"; }
+wait_for() { local i; for i in {1..120}; do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
+wait_for as_tester niri msg version && ok "niri отвечает: $(as_tester niri msg version | tr -s '\n' ' ')" \
+    || { bad "niri не запустился"; as_tester journalctl --user --no-pager -b -n 60; journalctl --no-pager -b -u desktop -n 20; }
+as_tester niri msg outputs | grep -q Virtual-1 && ok "монитор найден" || bad "монитор: $(as_tester niri msg outputs)"
+session=$(loginctl show-user tester --property=Display --value)
+loginctl show-session "$session" | grep -qx Seat=seat0 && ok "сеанс на seat0" || bad "сеанс $session"
+as_tester niri validate -c /etc/niri/config.kdl 2>&1 | grep -q "config is valid" && ok "настройки niri верны" || bad "настройки niri"
+[ "$(as_tester fc-match monospace:lang=ru family)" = "DejaVu Sans Mono" ] && ok "шрифт с кириллицей" || bad "шрифт: $(as_tester fc-match monospace)"
+as_tester niri msg action spawn -- foot sh -c 'echo; echo "  AMS: привет, niri!"; echo; uname -a; sleep 1000'
+window() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+wait_for window foot && ok "окно терминала foot" || bad "нет окна foot: $(as_tester niri msg windows)"
+as_tester niri msg action spawn -- fuzzel
+layer() { as_tester niri msg layers | grep -q launcher; }
+wait_for layer && ok "меню fuzzel" || bad "нет меню fuzzel: $(as_tester niri msg layers)"
+sleep 10
+as_tester niri msg action screenshot-screen --path /tmp/desktop.png
+wait_for test -s /tmp/desktop.png && sleep 2 && ok "снимок экрана" || bad "снимок экрана"
+stty -F /dev/ttyS2 raw && base64 -w0 /tmp/desktop.png > /dev/ttyS2
+failed=$(as_tester systemctl --user --failed --no-legend --plain --no-pager)
+[ -z "$failed" ] && ok "в сеансе упавших служб нет" || { bad "$failed"; as_tester journalctl --user --no-pager -b -n 40; }
+as_tester niri msg action quit --skip-confirmation 2> /dev/null
+stopped() { ! systemctl is-active --quiet desktop.service; }
+wait_for stopped && ok "выход из niri" || bad "niri-session не завершился"
+check_units
+finish
+END
+)
+cp "$ovmf_vars" "$tmp/vars.fd"
+# Окно QEMU рисуется на виртуальном экране, настоящий не нужен.
+wrapper=(env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1440x1000x24")
+run_test desktop "$test_head$desktop" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on -serial "file:$tmp/desktop.b64"
+wrapper=()
+# Пустой экран состоит почти из одного цвета.
+python3 - "$tmp/desktop.b64" out/logs/desktop.png <<'END'
+import base64, struct, sys, zlib
+png = base64.b64decode(open(sys.argv[1], "rb").read())
+open(sys.argv[2], "wb").write(png)
+pos, data = 8, b""
+while pos < len(png):
+    size, kind = struct.unpack(">I4s", png[pos : pos + 8])
+    if kind == b"IDAT":
+        data += png[pos + 8 : pos + 8 + size]
+    pos += size + 12
+if len(set(zlib.decompress(data))) < 32:
+    sys.exit("ОШИБКА: рабочий стол пустой, см. " + sys.argv[2])
+print("Снимок рабочего стола: " + sys.argv[2])
+END
 
 echo "Устройства VMware: диск на PVSCSI и LSI Fusion MPT, сеть vmxnet3, звук HDA"
 vmware=$(cat <<'END'

@@ -1,0 +1,22 @@
+[package]
+name = "libpng"
+version = "1.6.57"
+release = 1
+description = "Картинки PNG"
+url = "https://www.libpng.org/pub/png/libpng.html"
+license = ["libpng-2.0"]
+depends = ["glibc", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57.orig.tar.gz"
+sha256 = "4cbb7b0746edc1683c9581b373365e955133b7f1243f171b7d1535b4415dfedb"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --with-sysroot=/sysroot
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

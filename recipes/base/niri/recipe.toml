@@ -1,0 +1,70 @@
+[package]
+name = "niri"
+version = "26.04"
+release = 1
+description = "Рабочий стол: композитор Wayland с прокручиваемыми окнами"
+url = "https://github.com/niri-wm/niri"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc", "gcc-libs", "bash", "cairo", "foot", "fuzzel", "glib2", "libdisplay-info", "libglvnd", "libinput", "libxkbcommon", "mesa", "pango", "pipewire", "pixman", "procps-ng", "seatd", "systemd", "wayland", "wireplumber"]
+makedepends = ["cross-gcc", "rust"]
+backup = ["etc/niri/config.kdl"]
+
+[[source]]
+git = "https://github.com/niri-wm/niri"
+tag = "v26.04"
+commit = "8ed0da44d974c32c6877d2f4630c314da0717ecb"
+
+[[source]]
+url = "https://github.com/niri-wm/niri/releases/download/v26.04/niri-26.04-vendored-dependencies.tar.xz"
+sha256 = "407c525cd78710e72455c48741756857ca47dc32910a42f82cd40992a34beed6"
+
+[build]
+script = '''
+cd "$name-v$version"
+# Зависимости Rust лежат в архиве авторов niri, поэтому cargo не нужна сеть.
+mkdir -p .cargo
+cat > .cargo/config.toml <<END
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source."git+https://github.com/Smithay/smithay.git?rev=ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"]
+git = "https://github.com/Smithay/smithay.git"
+rev = "ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "$srcdir/vendor"
+END
+rust=x86_64-unknown-linux-gnu
+# RUSTFLAGS вместе с --target не действует на build.rs и макросы: они работают на хосте и собираются его gcc.
+export RUSTFLAGS="-C linker=$TARGET-gcc -C strip=symbols --remap-path-prefix=/build/src=/usr/src"
+export CARGO_HOME=/build/cargo PKG_CONFIG_ALLOW_CROSS=1
+export CC_x86_64_unknown_linux_gnu=$TARGET-gcc AR_x86_64_unknown_linux_gnu=$TARGET-ar
+# bindgen читает заголовки AMS, а не хоста.
+export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=/sysroot"
+export NIRI_BUILD_COMMIT=v$version NIRI_BUILD_VERSION_STRING=$version
+cargo build --release --frozen --target $rust --package niri -j$JOBS
+
+install -Dm755 target/$rust/release/niri "$pkgdir/usr/bin/niri"
+install -Dm755 resources/niri-session "$pkgdir/usr/bin/niri-session"
+install -Dm644 -t "$pkgdir/usr/lib/systemd/user" resources/niri.service resources/niri-shutdown.target
+install -Dm644 resources/niri.desktop "$pkgdir/usr/share/wayland-sessions/niri.desktop"
+
+# Общие настройки: стандартный файл niri без программ, которых в AMS нет.
+config=resources/default-config.kdl
+# Каждая правка обязана что-то изменить: в новой версии niri файл может стать другим.
+edit() {
+    cp $config "$srcdir/before"
+    sed -i "$@" $config
+    ! cmp -s $config "$srcdir/before" || { echo "правка не подошла: $*"; exit 1; }
+}
+edit '/^ *\/\/ You can set rules, model/i\            // Win+Пробел переключает английскую и русскую раскладки.\n            layout "us,ru"\n            options "grp:win_space_toggle"\n'
+edit '/^\/\/ This line starts waybar/d; /^spawn-at-startup "waybar"/d'
+edit 's/"Open a Terminal: alacritty" { spawn "alacritty"/"Терминал foot" { spawn "foot"/'
+edit 's/"Run an Application: fuzzel"/"Запуск программ fuzzel"/'
+edit '/spawn "swaylock"/d'
+edit '/(orca)/d; /exec orca/d'
+edit '/using playerctl/d; /MPRIS-enabled/d; /spawn-sh "playerctl/d'
+edit '/mappings for brightnessctl/,/spawn "brightnessctl".*10%-/d'
+install -Dm644 $config "$pkgdir/etc/niri/config.kdl"
+'''

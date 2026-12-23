@@ -1,0 +1,23 @@
+[package]
+name = "freetype"
+version = "2.14.2"
+release = 1
+description = "Отрисовка шрифтов"
+url = "https://freetype.org/"
+license = ["FTL OR GPL-2.0-only"]
+depends = ["glibc", "bzip2", "libpng", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/f/freetype/freetype_2.14.2+dfsg.orig.tar.xz"
+sha256 = "9a2bdc2c992fa82a309eccf5e8bcbf2a380a98ba22f9f2ec7e56767739a19a0a"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D brotli=disabled -D bzip2=enabled -D harfbuzz=disabled -D png=enabled -D zlib=system
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

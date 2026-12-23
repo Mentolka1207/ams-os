@@ -1,0 +1,23 @@
+[package]
+name = "tllist"
+version = "1.1.0"
+release = 1
+description = "Связные списки для foot и fuzzel"
+url = "https://codeberg.org/dnkl/tllist"
+license = ["MIT"]
+arch = "any"
+depends = ["filesystem"]
+makedepends = ["cross-gcc", "glibc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/t/tllist/tllist_1.1.0.orig.tar.gz"
+sha256 = "85d33ecfa67b47ddf9586fda37b74d6f09c5b630275efdda6ab9d044e5da0ac2"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

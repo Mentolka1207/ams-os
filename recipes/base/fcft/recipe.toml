@@ -1,0 +1,23 @@
+[package]
+name = "fcft"
+version = "3.3.2"
+release = 1
+description = "Загрузка шрифтов для foot и fuzzel"
+url = "https://codeberg.org/dnkl/fcft"
+license = ["MIT"]
+depends = ["glibc", "fontconfig", "freetype", "harfbuzz", "pixman", "utf8proc"]
+makedepends = ["cross-gcc", "tllist"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/f/fcft/fcft_3.3.2.orig.tar.xz"
+sha256 = "2fe61837ef964bd962d95336a881bff875ca44cfdeb91628e48c11e0ca10e097"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D docs=disabled -D grapheme-shaping=enabled -D run-shaping=enabled -D svg-backend=nanosvg
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -1,0 +1,24 @@
+[package]
+name = "xkeyboard-config"
+version = "2.46"
+release = 1
+description = "Раскладки клавиатуры"
+url = "https://www.freedesktop.org/wiki/Software/XKeyboardConfig/"
+license = ["MIT"]
+arch = "any"
+depends = ["filesystem"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/x/xkeyboard-config/xkeyboard-config_2.46.orig.tar.xz"
+sha256 = "10c58218fb60d08fb1f7b30304deb3ba47613195aa8a08a81f1972775ccc3640"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D nls=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -1,0 +1,31 @@
+[package]
+name = "foot"
+version = "1.25.0"
+release = 1
+description = "Терминал для Wayland"
+url = "https://codeberg.org/dnkl/foot"
+license = ["MIT"]
+depends = ["glibc", "dejavu-fonts", "fcft", "fontconfig", "libxkbcommon", "ncurses", "pixman", "utf8proc", "wayland"]
+makedepends = ["cross-gcc", "wayland-scanner", "tllist", "wayland-protocols"]
+backup = ["etc/xdg/foot/foot.ini"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/f/foot/foot_1.25.0.orig.tar.xz"
+sha256 = "621f577d777ba967ca6c7faaa74d521c12991629d94ba1036136102cc4a96a3d"
+
+[build]
+script = '''
+cd "$name-$version"
+# Генератор кода Wayland работает на хосте и лежит в /tools, см. recipes/toolchain/wayland-scanner.
+export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
+# Для библиотек AMS meson берёт /sysroot из cross.ini, а к /tools его дописывать нельзя.
+unset PKG_CONFIG_SYSROOT_DIR
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D werror=false -D docs=disabled -D tests=false -D grapheme-clustering=enabled -D utmp-backend=none \
+    -D terminfo=disabled -D systemd-units-dir=/usr/lib/systemd/user
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Описание терминала foot уже есть в ncurses. Без службы foot-server: иначе она запускалась бы в каждом сеансе. Её пункты в меню тоже не нужны.
+rm -r "$pkgdir/usr/lib" "$pkgdir"/usr/share/applications/{foot-server,footclient}.desktop
+'''

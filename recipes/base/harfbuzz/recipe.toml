@@ -1,0 +1,24 @@
+[package]
+name = "harfbuzz"
+version = "12.3.2"
+release = 1
+description = "Расстановка букв в тексте"
+url = "https://harfbuzz.github.io/"
+license = ["MIT"]
+depends = ["glibc", "gcc-libs", "freetype", "glib2"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/h/harfbuzz/harfbuzz_12.3.2.orig.tar.xz"
+sha256 = "6f6db164359a2da5a84ef826615b448b33e6306067ad829d85d5b0bf936f1bb8"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D glib=enabled -D gobject=disabled -D freetype=enabled -D cairo=disabled -D chafa=disabled -D icu=disabled \
+    -D tests=disabled -D introspection=disabled -D docs=disabled -D utilities=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

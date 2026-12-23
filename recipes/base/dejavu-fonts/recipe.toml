@@ -1,0 +1,25 @@
+[package]
+name = "dejavu-fonts"
+version = "2.37"
+release = 1
+description = "Шрифты DejaVu: латиница, кириллица, греческий"
+url = "https://dejavu-fonts.github.io/"
+license = ["Bitstream-Vera"]
+arch = "any"
+depends = ["fontconfig"]
+
+[[source]]
+url = "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2"
+sha256 = "fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7"
+
+[build]
+script = '''
+cd "$name-ttf-$version"
+install -Dm644 -t "$pkgdir/usr/share/fonts/dejavu" ttf/*.ttf
+install -Dm644 -t "$pkgdir/usr/share/fontconfig/conf.avail" fontconfig/*.conf
+install -d "$pkgdir/etc/fonts/conf.d"
+for conf in fontconfig/*.conf; do
+    ln -s -t "$pkgdir/etc/fonts/conf.d" "/usr/share/fontconfig/conf.avail/${conf##*/}"
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+'''

@@ -1,0 +1,35 @@
+[package]
+name = "mesa-clc"
+version = "26.2.4"
+release = 1
+description = "Компилятор встроенных шейдеров Mesa для сборки"
+url = "https://mesa3d.org/"
+license = ["MIT"]
+bootstrap = true
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/mesa_26.2.4.orig.tar.xz"
+sha256 = "bce5f7fbebb934373b86c999a064d52fb5065878dc57f287f95346648ec832e9"
+
+# В Ubuntu 24.04 Meson 1.3, здесь нужен новее. Запускается прямо из архива.
+[[source]]
+url = "https://github.com/mesonbuild/meson/releases/download/1.9.1/meson-1.9.1.tar.gz"
+sha256 = "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac"
+
+[build]
+script = '''
+cd "mesa-$version"
+# LLVM нужен только здесь. В готовую Mesa он не попадает.
+llvm=/usr/lib/llvm-20/bin
+printf '[binaries]\nllvm-config = "%s"\n' $llvm/llvm-config > "$srcdir/llvm.ini"
+sed -i "s/\"/'/g" "$srcdir/llvm.ini"
+python3 "$srcdir/meson-1.9.1/meson.py" setup build --native-file "$srcdir/llvm.ini" \
+    --prefix=/tools --libdir=lib --buildtype=release --wrap-mode=nodownload \
+    -D mesa-clc=enabled -D install-mesa-clc=true -D mesa-clc-bundle-headers=enabled \
+    -D precomp-compiler=enabled -D install-precomp-compiler=true \
+    -D platforms=[] -D gallium-drivers=[] -D vulkan-drivers=[] -D tools=[] -D video-codecs=[] \
+    -D egl=disabled -D gbm=disabled -D glx=disabled -D opengl=false -D gles1=disabled -D gles2=disabled \
+    -D llvm=enabled -D shared-llvm=enabled -D valgrind=disabled -D libunwind=disabled -D zstd=disabled -D xmlconfig=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -1,0 +1,24 @@
+[package]
+name = "seatd"
+version = "0.9.2"
+release = 1
+description = "Доступ сеанса к видеокарте и вводу через logind"
+url = "https://git.sr.ht/~kennylevinsen/seatd"
+license = ["MIT"]
+depends = ["glibc", "systemd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/s/seatd/seatd_0.9.2.orig.tar.gz"
+sha256 = "2811654fc87b3b1877f62e69cbf1e761c7072146f127860d9b8fe1ca27607d0e"
+
+[build]
+script = '''
+cd "$name-$version"
+# Права выдаёт logind, поэтому отдельная служба seatd не нужна.
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D libseat-logind=systemd -D libseat-seatd=disabled -D server=disabled -D man-pages=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

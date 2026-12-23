@@ -53,16 +53,18 @@ END
 }
 
 # run_test <имя журнала> <скрипт> [параметры QEMU]
+# Команда из wrapper, если она задана, запускает QEMU внутри себя.
+wrapper=()
 run_test() {
     local log=out/logs/$1.log result=out/logs/$1-test.log script=$2
     shift 2
     mkdir -p out/logs
     rm -f "$result"
-    timeout "${BOOT_TIMEOUT:-600}" qemu-system-x86_64 "${args[@]}" "$@" \
+    "${wrapper[@]}" timeout "${BOOT_TIMEOUT:-600}" qemu-system-x86_64 "${args[@]}" \
         -serial mon:stdio -serial "file:$result" \
         -smbios "$(test_unit "$script" | credential systemd.extra-unit.ams-test.service)" \
         -smbios "$(printf '[Unit]\nWants=ams-test.service\n' | credential systemd.unit-dropin.multi-user.target)" \
-        < /dev/null > "$log" 2>&1 || true
+        "$@" < /dev/null > "$log" 2>&1 || true
     tr -d '\r' < "$result" | grep -a 'AMS-TEST' || true
     if ! grep -aq 'AMS-TEST-RESULT=PASS' "$result"; then
         tail -n 40 "$log"

@@ -9,7 +9,7 @@ target=/run/ams-target
 min_gib=8
 packages=(alsa-utils ams-gpu ams-keyring ams-release bash bluez btrfs-progs bzip2 ca-certificates
     coreutils curl dbus-broker diffutils dosfstools file findutils gawk gcc-libs grep gzip htop
-    iana-etc iproute2 iputils iwd kbd kmod less linux linux-firmware nano openssh pacman patch
+    iana-etc iproute2 iputils iwd kbd kmod less linux linux-firmware nano niri openssh pacman patch
     pciutils pipewire procps-ng psmisc sed shadow sof-firmware sudo systemd tar tree tzdata
     usbutils util-linux which wireless-regdb wireplumber xz zlib)
 
@@ -235,4 +235,5 @@ cat <<END
 
 AMS установлена на $disk.
 Перезагрузка: reboot. В меню загрузки компьютера выбери этот диск.
+После входа рабочий стол запускает команда niri-session.
 END

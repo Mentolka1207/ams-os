@@ -1,0 +1,24 @@
+[package]
+name = "pango"
+version = "1.57.0"
+release = 1
+description = "Вёрстка текста"
+url = "https://gitlab.gnome.org/GNOME/pango"
+license = ["LGPL-2.0-or-later"]
+depends = ["glibc", "cairo", "fontconfig", "freetype", "fribidi", "glib2", "harfbuzz"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/p/pango1.0/pango1.0_1.57.0.orig.tar.xz"
+sha256 = "890640c841dae77d3ae3d8fe8953784b930fa241b17423e6120c7bfdf8b891e7"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D introspection=disabled -D fontconfig=enabled -D freetype=enabled -D cairo=enabled -D libthai=disabled \
+    -D xft=disabled -D build-testsuite=false -D build-examples=false -D man-pages=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

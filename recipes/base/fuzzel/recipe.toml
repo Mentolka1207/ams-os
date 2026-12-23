@@ -1,0 +1,30 @@
+[package]
+name = "fuzzel"
+version = "1.12.0"
+release = 1
+description = "Меню запуска программ"
+url = "https://codeberg.org/dnkl/fuzzel"
+license = ["MIT"]
+depends = ["glibc", "dejavu-fonts", "fcft", "fontconfig", "libpng", "libxkbcommon", "pixman", "wayland"]
+makedepends = ["cross-gcc", "wayland-scanner", "tllist", "wayland-protocols"]
+backup = ["etc/xdg/fuzzel/fuzzel.ini"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/f/fuzzel/fuzzel_1.12.0+ds.orig.tar.xz"
+sha256 = "43e53438ffeeddc0cdb605916dc89fec8d6600fe802614b9f962068c0e49b54b"
+
+[build]
+script = '''
+cd fuzzel
+# Генератор кода Wayland работает на хосте и лежит в /tools, см. recipes/toolchain/wayland-scanner.
+export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
+# Для библиотек AMS meson берёт /sysroot из cross.ini, а к /tools его дописывать нельзя.
+unset PKG_CONFIG_SYSROOT_DIR
+# Справка требует scdoc, а картинки SVG библиотеку, которой нет в этом архиве.
+sed -i "/subdir('doc')/d" meson.build
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D werror=false -D enable-cairo=disabled -D png-backend=libpng -D svg-backend=none
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -2,7 +2,7 @@
 
 Настольная операционная система на ядре Linux, собранная с нуля. Идёт этап 1: AMS ставится с флешки
 на отдельный диск, подключается к сети, в том числе по Wi-Fi, и принимает только подписанные пакеты.
-Графики пока нет.
+Рабочий стол: Wayland и niri, своей оболочки пока нет.
 
 ## Быстрый старт
 
@@ -16,7 +16,10 @@ sudo apt install build-essential curl git bubblewrap libarchive-tools zstd \
     libelf-dev libssl-dev kmod cpio \
     qemu-system-x86 ovmf ovmf-legacy systemd-boot systemd-ukify btrfs-progs dosfstools mtools \
     gnupg xorriso fdisk autoconf automake autopoint libtool \
-    rustc-1.85 rust-1.85-src bindgen-0.71
+    rustc-1.85 rust-1.85-src bindgen-0.71 \
+    libexpat1-dev zlib1g-dev python3-mako python3-yaml spirv-tools \
+    llvm-20-dev libclang-20-dev libclang-cpp20-dev libclc-20-dev libllvmspirvlib-20-dev \
+    xvfb xauth qemu-system-gui qemu-system-modules-opengl libegl1 libgl1 libgl1-mesa-dri
 # Не пакет rustup из Ubuntu: он несовместим с rustc, который нужен bindgen-0.71
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 . "$HOME/.cargo/env"
@@ -39,6 +42,8 @@ MKOSI=$PWD/../mkosi/bin/mkosi ci/check.sh
 ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A X
 ```
 
+`ci/vm.sh niri` открывает окно с рабочим столом niri.
+
 Внутри доступен `pacman` с пакетами из `out/repo`, например `pacman -R less`, затем
 `pacman -Sy less`. Образ при этом не меняется: каждый запуск начинается с чистой системы.
 
@@ -52,6 +57,7 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 ```
 
 Пакет `ams-keyring` в эталон не входит: он содержит твой ключ.
+`nvidia-open` тоже: его сборка пока не повторяется побайтно.
 
 ## Ключ подписи
 
@@ -73,6 +79,25 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 
 Если с видеокартой NVIDIA экран гаснет при загрузке, в меню AMS нажми `e`, допиши в конец строки
 `modprobe.blacklist=nouveau,nvidia,nova_core` и нажми Enter: система загрузится без её драйвера.
+
+## Рабочий стол
+
+После входа в консоли набери `niri-session`. Выход: Win+Shift+E.
+
+| Клавиши | Действие |
+| --- | --- |
+| Win+T | терминал foot |
+| Win+D | меню программ fuzzel |
+| Win+Пробел | английская или русская раскладка |
+| Win+Q | закрыть окно |
+| Win+Shift+/ | все сочетания |
+
+Общие настройки лежат в `/etc/niri/config.kdl`. Свои: скопируй этот файл в `~/.config/niri/`.
+
+niri рисует только через видеокарту с ускорением. Для Intel, AMD и VMware это Mesa, для NVIDIA её
+официальный драйвер. В VMware Workstation включи в настройках машины Display, Accelerate 3D graphics.
+С `nouveau` карты RTX рабочий стол не рисуют: для них нужен Vulkan, которого в Mesa из AMS нет.
+Программы для X11, блокировка экрана и показ экрана в звонках пока не поддерживаются.
 
 ## Видеокарта NVIDIA
 

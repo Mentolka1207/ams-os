@@ -1,0 +1,21 @@
+[package]
+name = "utf8proc"
+version = "2.10.0"
+release = 1
+description = "Свойства символов Юникода"
+url = "https://juliastrings.github.io/utf8proc/"
+license = ["MIT"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/u/utf8proc/utf8proc_2.10.0.orig.tar.gz"
+sha256 = "6f4f1b639daa6dca9f80bc5db1233e9cbaa31a67790887106160b33ef743f136"
+
+[build]
+script = '''
+cd "$name-$version"
+make -j$JOBS CC=$TARGET-gcc AR=$TARGET-ar prefix=/usr libdir=/usr/lib
+make CC=$TARGET-gcc AR=$TARGET-ar prefix=/usr libdir=/usr/lib DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.a
+'''

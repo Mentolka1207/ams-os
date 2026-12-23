@@ -98,6 +98,9 @@ pacman -S --noconfirm --noprogressbar linux-firmware-nvidia && zstd -tq /usr/lib
     && ok "прошивка RTX 5050" || bad "прошивка RTX 5050"
 pacman -S --noconfirm --noprogressbar linux-firmware-amdgpu nvidia-utils && ams-gpu nvidia \
     && nvidia-smi | grep -q "couldn't communicate with the NVIDIA driver" && ok "драйвер NVIDIA и прошивки AMD" || bad "драйвер NVIDIA или прошивки AMD"
+missing=$(ldd /usr/lib/lib{EGL_nvidia.so.0,GLESv2_nvidia.so.2,nvidia-{eglcore,glsi}.so.*,nvidia-egl-{gbm,wayland2}.so.1} /usr/lib/gbm/nvidia-drm_gbm.so | grep "not found")
+[ -z "$missing" ] && ok "библиотеки NVIDIA для рабочего стола" || bad "$missing"
+command -v niri-session > /dev/null && su maxim -c "niri validate -c /etc/niri/config.kdl" && ok "niri установлен" || bad "niri"
 rm -f /efi/loader/entries/*.conf
 pacman -S --noconfirm --noprogressbar linux && ls /efi/loader/entries/*.conf > /dev/null && ok "pacman обновляет ядро в загрузчике" || bad "ядро не попало в загрузчик"
 check_units

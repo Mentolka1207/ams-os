@@ -1,0 +1,24 @@
+[package]
+name = "libdisplay-info"
+version = "0.3.0"
+release = 1
+description = "Разбор сведений о мониторе"
+url = "https://gitlab.freedesktop.org/emersion/libdisplay-info"
+license = ["MIT"]
+depends = ["glibc"]
+makedepends = ["cross-gcc", "hwdata"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdisplay-info/libdisplay-info_0.3.0.orig.tar.bz2"
+sha256 = "915cc6713b7b2e173a90f9db248fb8994f9668171fecc1e9fded5e36bb34d890"
+
+[build]
+script = '''
+cd "$name-$version"
+# Названия производителей берём из своего hwdata, а не с хоста.
+sed -i "s|'/usr/share/hwdata/pnp.ids'|'/sysroot/usr/share/hwdata/pnp.ids'|; s|dependency('hwdata', required: false, native: true)|dependency('', required: false)|" meson.build
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''
