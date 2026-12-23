@@ -1,0 +1,22 @@
+[package]
+name = "xz"
+version = "5.8.5"
+release = 1
+description = "Сжатие xz"
+url = "https://tukaani.org/xz/"
+license = ["0BSD", "LGPL-2.1-or-later", "GPL-2.0-or-later"]
+depends = ["glibc", "bash"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz"
+sha256 = "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-nls --disable-doc
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

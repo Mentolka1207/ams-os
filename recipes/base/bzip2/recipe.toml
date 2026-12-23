@@ -1,0 +1,28 @@
+[package]
+name = "bzip2"
+version = "1.0.8"
+release = 1
+description = "Сжатие bzip2"
+url = "https://sourceware.org/bzip2/"
+license = ["bzip2-1.0.6"]
+depends = ["glibc", "bash"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/b/bzip2/bzip2_1.0.8.orig.tar.gz"
+sha256 = "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269"
+
+[build]
+script = '''
+cd "$name-$version"
+make -j$JOBS -f Makefile-libbz2_so CC=$TARGET-gcc AR=$TARGET-ar RANLIB=$TARGET-ranlib
+make clean
+make -j$JOBS bzip2 bzip2recover CC=$TARGET-gcc AR=$TARGET-ar RANLIB=$TARGET-ranlib
+install -Dm755 -t "$pkgdir/usr/bin" bzip2 bzip2recover bzgrep bzmore bzdiff
+ln -s bzip2 "$pkgdir/usr/bin/bunzip2"
+ln -s bzip2 "$pkgdir/usr/bin/bzcat"
+install -Dm755 -t "$pkgdir/usr/lib" libbz2.so.1.0.8
+ln -s libbz2.so.1.0.8 "$pkgdir/usr/lib/libbz2.so.1.0"
+ln -s libbz2.so.1.0.8 "$pkgdir/usr/lib/libbz2.so"
+install -Dm644 -t "$pkgdir/usr/include" bzlib.h
+'''

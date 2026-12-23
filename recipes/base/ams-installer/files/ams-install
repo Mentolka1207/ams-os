@@ -7,16 +7,26 @@ export LC_ALL=C.UTF-8
 repo=/usr/share/ams/repo
 target=/run/ams-target
 min_gib=8
-packages=(ams-keyring ams-release bash btrfs-progs ca-certificates coreutils curl dbus-broker
-    dosfstools gcc-libs grep iana-etc iwd kbd kmod less linux linux-firmware pacman procps-ng sed
-    shadow sof-firmware systemd tzdata util-linux wireless-regdb zlib)
+packages=(alsa-utils ams-gpu ams-keyring ams-release bash bluez btrfs-progs bzip2 ca-certificates
+    coreutils curl dbus-broker diffutils dosfstools file findutils gawk gcc-libs grep gzip htop
+    iana-etc iproute2 iputils iwd kbd kmod less linux linux-firmware nano openssh pacman patch
+    pciutils pipewire procps-ng psmisc sed shadow sof-firmware sudo systemd tar tree tzdata
+    usbutils util-linux which wireless-regdb wireplumber xz zlib)
 
-# Прошивка NVIDIA большая, ставим её только туда, где есть такая видеокарта.
+# Прошивки и драйверы видеокарт большие, ставим только подходящие.
+gpu=
 for dev in /sys/bus/pci/devices/*; do
-    if [ "$(< "$dev/vendor")" = 0x10de ] && [[ $(< "$dev/class") = 0x03* ]]; then
-        packages+=(linux-firmware-nvidia)
-        break
-    fi
+    [[ $(< "$dev/class") = 0x03* ]] || continue
+    case $(< "$dev/vendor") in
+        0x1002) packages+=(linux-firmware-amdgpu) ;;
+        0x10de)
+            packages+=(linux-firmware-nvidia)
+            # Официальные модули поддерживают карты с Turing, это номера от 1E02. Старым остаётся nouveau.
+            if (($(< "$dev/device") >= 0x1e02)); then
+                packages+=(nvidia-open nvidia-utils)
+                gpu=nvidia
+            fi ;;
+    esac
 done
 
 die() { printf '\nОшибка: %s\n' "$*" >&2; exit 1; }
@@ -190,7 +200,8 @@ inside systemd-hwdb --usr update
 inside journalctl --update-catalog
 inside systemctl preset-all
 inside systemctl --global preset-all
-inside useradd --create-home --groups wheel "$user"
+# Без этих групп обычному пользователю недоступны звук и видеокарта.
+inside useradd --create-home --groups wheel,audio,video,render "$user"
 printf '%s:%s\n' "$user" "$user_password" root "$root_password" | inside chpasswd
 
 # Сети Wi-Fi, к которым подключились перед установкой, переходят в новую систему.
@@ -198,6 +209,8 @@ if compgen -G '/var/lib/iwd/*.*' > /dev/null; then
     install -d -m 700 "$target/var/lib/iwd"
     cp -p /var/lib/iwd/*.* "$target/var/lib/iwd/"
 fi
+
+if [ -n "$gpu" ]; then inside ams-gpu "$gpu"; fi
 
 step "Загрузчик"
 mkdir -p "$target/etc/kernel"

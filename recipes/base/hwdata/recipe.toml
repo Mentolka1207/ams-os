@@ -1,0 +1,20 @@
+[package]
+name = "hwdata"
+version = "0.414"
+release = 1
+description = "Названия устройств PCI и USB"
+url = "https://github.com/vcrhonek/hwdata"
+license = ["GPL-2.0-or-later"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+git = "https://github.com/vcrhonek/hwdata"
+tag = "v0.414"
+commit = "bd71208464bc968670687bfd0fa1b70eaa833dae"
+
+[build]
+script = '''
+cd "hwdata-v$version"
+install -Dm644 -t "$pkgdir/usr/share/hwdata" pci.ids usb.ids pnp.ids
+'''

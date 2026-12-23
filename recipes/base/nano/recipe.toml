@@ -1,0 +1,29 @@
+[package]
+name = "nano"
+version = "9.4"
+release = 1
+description = "Простой текстовый редактор"
+url = "https://www.nano-editor.org/"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc", "ncurses"]
+makedepends = ["cross-gcc"]
+backup = ["etc/nanorc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/nano/nano-9.4.tar.xz"
+sha256 = "f3b688f50d7458cd6cfcea1200a8dad7405fe92da7036200eb7ecf42480c99be"
+
+[build]
+script = '''
+cd "$name-$version"
+# Проверка fcntl.h запускает программу, при кросс-сборке отвечаем сами: в glibc он исправен.
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc --disable-nls --enable-utf8 --disable-libmagic \
+    gl_cv_header_working_fcntl_h=yes
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir/usr/share/info"
+# Подсветка синтаксиса из коробки.
+install -Dm644 doc/sample.nanorc "$pkgdir/etc/nanorc"
+sed -i 's|^# *include .*/usr/share/nano/\*\.nanorc.*|include /usr/share/nano/*.nanorc|' "$pkgdir/etc/nanorc"
+grep -q '^include' "$pkgdir/etc/nanorc" || echo 'include /usr/share/nano/*.nanorc' >> "$pkgdir/etc/nanorc"
+'''

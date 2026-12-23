@@ -1,0 +1,21 @@
+[package]
+name = "alsa-ucm-conf"
+version = "1.2.16.1"
+release = 1
+description = "Описания звуковых карт, нужны микрофону ноутбука"
+url = "https://www.alsa-project.org/"
+license = ["BSD-3-Clause"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+git = "https://github.com/alsa-project/alsa-ucm-conf"
+tag = "v1.2.16.1"
+commit = "c68dcb174f432234dd224a3dc5270fa1f4856afd"
+
+[build]
+script = '''
+cd "$name-v$version"
+install -d "$pkgdir/usr/share/alsa"
+cp -r ucm2 "$pkgdir/usr/share/alsa/"
+'''

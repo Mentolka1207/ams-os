@@ -1,0 +1,23 @@
+[package]
+name = "diffutils"
+version = "3.12"
+release = 1
+description = "Сравнение файлов: diff и cmp"
+url = "https://www.gnu.org/software/diffutils/"
+license = ["GPL-3.0-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/diffutils/diffutils-3.12.tar.xz"
+sha256 = "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-nls \
+    gl_cv_func_strcasecmp_works=yes
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir/usr/share/info"
+'''

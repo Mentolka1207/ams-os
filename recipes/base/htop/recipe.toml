@@ -1,0 +1,23 @@
+[package]
+name = "htop"
+version = "3.5.3"
+release = 1
+description = "Наглядный список процессов"
+url = "https://htop.dev/"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc", "ncurses"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/htop-dev/htop/releases/download/3.5.3/htop-3.5.3.tar.xz"
+sha256 = "a8b164386494cb85bb255a415a3f5f80afe7a0c4491da5d113b3a0f951087e65"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --enable-unicode --disable-sensors \
+    --disable-capabilities --disable-delayacct NCURSESW6_CONFIG=false
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -r "$pkgdir"/usr/share/{applications,icons,pixmaps}
+'''

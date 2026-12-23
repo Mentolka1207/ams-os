@@ -1,0 +1,27 @@
+[package]
+name = "openssh"
+version = "10.6p2"
+release = 1
+description = "Клиент SSH: ssh, scp, sftp и ключи"
+url = "https://www.openssh.com/portable.html"
+license = ["BSD-2-Clause", "ISC"]
+depends = ["glibc", "openssl", "zlib", "libxcrypt"]
+makedepends = ["cross-gcc"]
+backup = ["etc/ssh/ssh_config"]
+
+[[source]]
+git = "https://github.com/openssh/openssh-portable"
+tag = "V_10_6_P2"
+commit = "d449e662b6b8b8cb20e852d8084c269af1c5e8f1"
+
+[build]
+script = '''
+cd openssh-portable-V_10_6_P2
+autoreconf
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc/ssh --libexecdir=/usr/lib/ssh \
+    --sbindir=/usr/bin --with-privsep-path=/var/empty --without-pam --disable-strip --without-zlib-version-check
+make -j$JOBS
+make DESTDIR="$pkgdir" install-nokeys
+# Пока только клиент: сервер открыл бы вход в систему по сети.
+rm -r "$pkgdir"/usr/bin/sshd "$pkgdir"/etc/ssh/{sshd_config,moduli} "$pkgdir"/usr/lib/ssh/{sshd-*,sftp-server} "$pkgdir/var"
+'''

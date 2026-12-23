@@ -1,0 +1,26 @@
+[package]
+name = "file"
+version = "5.46"
+release = 1
+description = "Определение типа файла по содержимому"
+url = "https://www.darwinsys.com/file/"
+license = ["BSD-2-Clause"]
+depends = ["glibc", "bzip2", "xz", "zlib", "zstd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/f/file/file_5.46.orig.tar.gz"
+sha256 = "c9cc77c7c560c543135edc555af609d5619dbef011997e988ce40a3d75d86088"
+
+[build]
+script = '''
+cd "$name-$version"
+# Базу типов собирает сама программа той же версии, поэтому сначала собираем её для хоста.
+mkdir host
+(cd host && ../configure --disable-shared --disable-{zlib,bzlib,xzlib,zstdlib,lzlib,lrziplib} --disable-libseccomp && make -j$JOBS)
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-libseccomp \
+    --disable-lzlib --disable-lrziplib
+make -j$JOBS FILE_COMPILE="$PWD/host/src/file"
+make DESTDIR="$pkgdir" FILE_COMPILE="$PWD/host/src/file" install
+rm "$pkgdir"/usr/lib/*.la
+'''

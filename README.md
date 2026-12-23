@@ -14,8 +14,9 @@ sudo apt install build-essential curl git bubblewrap libarchive-tools zstd \
     python3 bc xz-utils file rustup \
     meson ninja-build gperf pkg-config python3-pyelftools python3-jinja2 \
     libelf-dev libssl-dev kmod cpio \
-    qemu-system-x86 ovmf systemd-boot systemd-ukify btrfs-progs dosfstools mtools \
-    gnupg xorriso fdisk
+    qemu-system-x86 ovmf ovmf-legacy systemd-boot systemd-ukify btrfs-progs dosfstools mtools \
+    gnupg xorriso fdisk autoconf automake autopoint libtool \
+    rustc-1.85 rust-1.85-src bindgen-0.71
 rustup default stable
 git clone --branch v27.1 https://github.com/systemd/mkosi ../mkosi
 ci/key.sh        # один раз: ключ подписи пакетов
@@ -68,7 +69,23 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 прошивке не меняется, AMS выбирают в том же меню загрузки.
 
 Если с видеокартой NVIDIA экран гаснет при загрузке, в меню AMS нажми `e`, допиши в конец строки
-`modprobe.blacklist=nouveau` и нажми Enter: система загрузится без её драйвера.
+`modprobe.blacklist=nouveau,nvidia,nova_core` и нажми Enter: система загрузится без её драйвера.
+
+## Видеокарта NVIDIA
+
+Одну видеокарту обслуживает один драйвер. Выбирает его `ams-gpu`, выбор действует после перезагрузки:
+
+| Команда | Драйвер | CUDA |
+| --- | --- | --- |
+| `sudo ams-gpu nvidia` | официальный, для RTX 20 и новее | есть |
+| `sudo ams-gpu nouveau` | открытый из ядра | нет |
+| `sudo ams-gpu nova` | новый открытый, ещё в разработке, экран не показывает | нет |
+
+`ams-install` выбирает официальный для карт с поддержкой, для остальных nouveau. Проверка: `nvidia-smi`.
+`/usr/lib/libcuda.so.1` запускает готовые программы с CUDA, компилятора `nvcc` в AMS нет.
+
+Пакет `nvidia-utils` содержит закрытые файлы NVIDIA без изменений. В этом репозитории их нет: `forge`
+берёт их из архива Ubuntu. Лицензия NVIDIA лежит в пакете, в `/usr/share/licenses/nvidia-utils/`.
 
 ## Что где лежит
 
@@ -135,6 +152,6 @@ commit = "15e26e8432c41aa1e53730916b379aaa37bdcb06"
 
 ## Лицензия
 
-Свой код AMS распространяется под MIT. Собираемые программы остаются под своими лицензиями, как и
+Свой код AMS распространяется под MIT. На `nvidia-utils` действует лицензия NVIDIA. Собираемые программы остаются под своими лицензиями, как и
 патчи к ним: `recipes/base/glibc/files/upstream-fixes.patch` взят из LFS 13.1 и содержит код glibc
 под LGPL-2.1-or-later.

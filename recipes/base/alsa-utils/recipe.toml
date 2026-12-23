@@ -1,0 +1,29 @@
+[package]
+name = "alsa-utils"
+version = "1.2.16"
+release = 1
+description = "Громкость и проверка звука: alsamixer, aplay, speaker-test"
+url = "https://www.alsa-project.org/"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc", "alsa-lib", "alsa-ucm-conf", "ncurses"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/alsa-project/alsa-utils"
+tag = "v1.2.16"
+commit = "9feb22ba45b48729729c8d194aaf1bc082a6842a"
+
+[build]
+script = '''
+cd "$name-v$version"
+# В Ubuntu 24.04 есть только Autoconf 2.71 и gettext 0.21, их хватает.
+sed -i "s/^AC_PREREQ.*/AC_PREREQ([2.71])/" configure.ac
+sed -i "s/^AM_GNU_GETTEXT_VERSION.*/AM_GNU_GETTEXT_VERSION([0.21])/" configure.ac
+ACLOCAL_PATH=/sysroot/usr/share/aclocal autoreconf -fi
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sbindir=/usr/bin --disable-nls --disable-xmlto \
+    --disable-rst2man --disable-alsaconf --disable-bat --with-curses=ncursesw \
+    --with-udev-rules-dir=/usr/lib/udev/rules.d --with-systemdsystemunitdir=/usr/lib/systemd/system
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+find "$pkgdir" -name '*.la' -delete
+'''

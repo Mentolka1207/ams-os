@@ -77,7 +77,7 @@ installed=$(cat <<'END'
 [ "$(date +%Z)" = CET ] || [ "$(date +%Z)" = CEST ] && ok "часовой пояс" || bad "пояс $(date +%Z)"
 grep -q LOCAL /etc/adjtime && ok "часы как у Windows" || bad "adjtime"
 [ "$(passwd -S maxim | cut -d' ' -f2)" = P ] && [ "$(passwd -S root | cut -d' ' -f2)" = P ] && ok "пароли заданы" || bad "пароли"
-id -nG maxim | grep -qw wheel && [ "$(stat -c %U /home/maxim)" = maxim ] && ok "пользователь maxim" || bad "пользователь"
+id -nG maxim | grep -qw wheel && id -nG maxim | grep -qw audio && [ "$(stat -c %U /home/maxim)" = maxim ] && ok "пользователь maxim" || bad "пользователь"
 # su берёт пароль только с терминала, его даёт script. Пауза нужна, чтобы su успел спросить.
 login_with() { (sleep 5; echo "$1"; sleep 5) | su -s /usr/bin/bash nobody -c "script -qec 'su maxim -c id' /dev/null" | grep -q 'uid=.*maxim'; }
 login_with пароль && ok "вход по паролю" || bad "вход по паролю"
@@ -85,14 +85,19 @@ login_with неверно && bad "неверный пароль принят" ||
 systemctl is-active --quiet iwd systemd-networkd systemd-resolved && ok "службы сети" || bad "службы сети"
 console_on_screen
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 && ok "сеть" || bad "сеть"
+check_commands
 check_signatures
 for file in rtw89/rtw8852b_fw-1.bin rtl_bt/rtl8852bu_fw.bin rtl_bt/rtl8852bu_config.bin intel/sof/sof-rpl-s.ri intel/sof-tplg/sof-hda-generic-2ch.tplg; do
     [ -s "/usr/lib/firmware/$file.zst" ] && ok "прошивка $file" || bad "нет прошивки $file"
 done
-# Без видеокарты NVIDIA установщик эту прошивку не ставит, поэтому ставим сами.
-pacman -Q linux-firmware-nvidia 2> /dev/null && bad "лишняя прошивка NVIDIA"
+# Без видеокарты установщик её пакеты не ставит, поэтому ставим сами.
+for name in linux-firmware-nvidia linux-firmware-amdgpu nvidia-open nvidia-utils; do
+    pacman -Q $name 2> /dev/null && bad "лишний пакет $name"
+done
 pacman -S --noconfirm --noprogressbar linux-firmware-nvidia && zstd -tq /usr/lib/firmware/nvidia/gb207/gsp/{gsp,fmc,bootloader}-570.144.bin.zst \
     && ok "прошивка RTX 5050" || bad "прошивка RTX 5050"
+pacman -S --noconfirm --noprogressbar linux-firmware-amdgpu nvidia-utils && ams-gpu nvidia \
+    && nvidia-smi | grep -q "couldn't communicate with the NVIDIA driver" && ok "драйвер NVIDIA и прошивки AMD" || bad "драйвер NVIDIA или прошивки AMD"
 rm -f /efi/loader/entries/*.conf
 pacman -S --noconfirm --noprogressbar linux && ls /efi/loader/entries/*.conf > /dev/null && ok "pacman обновляет ядро в загрузчике" || bad "ядро не попало в загрузчик"
 check_units

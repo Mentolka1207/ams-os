@@ -1,0 +1,22 @@
+[package]
+name = "sbc"
+version = "2.2"
+release = 1
+description = "Кодек SBC для звука по Bluetooth"
+url = "https://git.kernel.org/pub/scm/bluetooth/sbc.git"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/bluetooth/sbc-2.2.tar.xz"
+sha256 = "a1ada76ef35e5af9c2fbd063754dc9e37a8d989417c6eb1ecebb089b1383ae9e"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-tester
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

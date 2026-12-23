@@ -1,0 +1,33 @@
+[package]
+name = "pipewire"
+version = "1.6.12"
+release = 1
+description = "Звуковой сервер, в том числе для наушников Bluetooth"
+url = "https://pipewire.org/"
+license = ["MIT"]
+depends = ["glibc", "gcc-libs", "alsa-lib", "bluez", "dbus", "glib2", "readline", "sbc", "systemd", "ncurses"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/PipeWire/pipewire"
+tag = "1.6.12"
+commit = "d3069f761fe7d6e54980d55d59de22ce8cdf6bb4"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    --auto-features=disabled -D session-managers=[] -D tests=disabled -D examples=disabled \
+    -D alsa=enabled -D pipewire-alsa=enabled -D bluez5=enabled -D dbus=enabled -D udev=enabled \
+    -D libsystemd=enabled -D systemd-user-service=enabled -D logind=enabled -D readline=enabled \
+    -D pipewire-jack=disabled -D pipewire-v4l2=disabled -D flatpak=disabled -D rlimits-install=false \
+    -D bluez5-backend-hfp-native=enabled -D bluez5-backend-hsp-native=enabled \
+    -D udevrulesdir=/usr/lib/udev/rules.d -D systemd-user-unit-dir=/usr/lib/systemd/user
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Программы, которые знают только ALSA, играют через PipeWire.
+install -d "$pkgdir/etc/alsa/conf.d"
+ln -s -t "$pkgdir/etc/alsa/conf.d" /usr/share/alsa/alsa.conf.d/{50-pipewire,99-pipewire-default}.conf
+install -Dm644 "$filesdir/pipewire.preset" "$pkgdir/usr/lib/systemd/user-preset/50-pipewire.preset"
+'''

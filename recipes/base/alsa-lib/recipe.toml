@@ -1,0 +1,26 @@
+[package]
+name = "alsa-lib"
+version = "1.2.16.1"
+release = 1
+description = "Библиотека звука ALSA"
+url = "https://www.alsa-project.org/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/alsa-project/alsa-lib"
+tag = "v1.2.16.1"
+commit = "a7babcb8e6361719bf18fa96f11354d125447500"
+
+[build]
+script = '''
+cd "$name-v$version"
+# В Ubuntu 24.04 есть только Autoconf 2.71, его хватает.
+sed -i "s/^AC_PREREQ.*/AC_PREREQ([2.71])/" configure.ac
+autoreconf -fi
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --disable-python
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

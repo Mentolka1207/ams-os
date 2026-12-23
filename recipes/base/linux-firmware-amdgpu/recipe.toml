@@ -1,0 +1,22 @@
+[package]
+name = "linux-firmware-amdgpu"
+version = "20261124"
+release = 1
+description = "Прошивки видеокарт AMD для драйвера amdgpu"
+url = "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"
+license = ["LicenseRef-LICENSE.amdgpu"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz"
+sha256 = "2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54"
+
+[build]
+script = '''
+cd "linux-firmware-$version"
+fw="$pkgdir/usr/lib/firmware"
+mkdir -p "$fw"
+./copy-firmware.sh --zstd --path amdgpu/ "$fw"
+install -Dm644 -t "$pkgdir/usr/share/licenses/$name" LICENSES/LICENSE.amdgpu
+'''

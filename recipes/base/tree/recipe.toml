@@ -1,0 +1,21 @@
+[package]
+name = "tree"
+version = "2.3.2"
+release = 1
+description = "Дерево каталогов"
+url = "https://oldmanprogrammer.net/source.php?dir=projects/tree"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/Old-Man-Programmer/tree"
+tag = "2.3.2"
+commit = "1a41b51bea1cec4109eb9f726370449b384b4576"
+
+[build]
+script = '''
+cd "$name-$version"
+make -j$JOBS CC=$TARGET-gcc CFLAGS="$CFLAGS"
+install -Dm755 -t "$pkgdir/usr/bin" tree
+'''

@@ -1,0 +1,22 @@
+[package]
+name = "nvidia-modprobe"
+version = "620.73.04"
+release = 1
+description = "Создаёт устройства /dev/nvidia* для программ с CUDA"
+url = "https://github.com/NVIDIA/nvidia-modprobe"
+license = ["GPL-2.0-only"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/NVIDIA/nvidia-modprobe"
+tag = "620.73.04"
+commit = "f6158b6886617129d1241521b5b768aad7270487"
+
+[build]
+script = '''
+cd "$name-$version"
+make -j$JOBS CC=$TARGET-gcc HOST_CC=gcc STRIP_CMD=true NV_VERBOSE=1
+# setuid: CUDA вызывает эту программу от имени обычного пользователя.
+install -Dm4755 "$(find _out -type f -name nvidia-modprobe)" "$pkgdir/usr/bin/nvidia-modprobe"
+'''

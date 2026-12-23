@@ -1,0 +1,31 @@
+[package]
+name = "wireplumber"
+version = "0.5.21"
+release = 1
+description = "Выбор звуковых устройств для PipeWire: команда wpctl"
+url = "https://pipewire.pages.freedesktop.org/wireplumber/"
+license = ["MIT"]
+depends = ["glibc", "glib2", "lua", "pipewire", "systemd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/PipeWire/wireplumber"
+tag = "0.5.21"
+commit = "e1517228aba0b604bfdc410e4ae58a5faee1deba"
+
+[build]
+script = '''
+cd "$name-$version"
+# glib-compile-resources собран для AMS, поэтому запускаем его с библиотеками AMS, а не хоста.
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+glib-compile-resources = ['/sysroot/usr/lib/ld-linux-x86-64.so.2', '--library-path', '/sysroot/usr/lib', '/sysroot/usr/bin/glib-compile-resources']
+END
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D introspection=disabled -D doc=disabled -D tests=false -D dbus-tests=false -D elogind=disabled \
+    -D system-lua=true -D system-lua-version=5.4 -D systemd=enabled \
+    -D systemd-user-unit-dir=/usr/lib/systemd/user
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -108,6 +108,31 @@ check_drivers() {
         modprobe -R "$id" 2> /dev/null | tr - _ | grep -qx "$want" && ok "драйвер $want" || bad "нет драйвера $want для $id"
     done
 }
+# Базовые команды не только лежат на месте, но и делают своё дело.
+check_commands() {
+    local dir=/var/tmp/commands name pack missing=
+    for name in find xargs diff patch tar gzip bzip2 xz file which tree nano killall pstree fuser htop awk hostname \
+        ip ss bridge tc ping tracepath lspci lsusb ssh scp ssh-keygen sudo aplay amixer alsamixer bluetoothctl wpctl pw-cli; do
+        command -v $name > /dev/null || missing+=" $name"
+    done
+    [ -z "$missing" ] && ok "базовые команды на месте" || bad "нет команд:$missing"
+    mkdir -p $dir/a $dir/b
+    seq 100 > $dir/a/text
+    sed "s/^50$/полсотни/" $dir/a/text > $dir/b/text
+    (cd $dir && diff -u a/text b/text > change; patch -s a/text change && cmp a/text b/text) && ok "diff и patch" || bad "diff и patch"
+    for pack in z j J; do
+        tar -C $dir -c${pack}f $dir/pack b && rm -rf $dir/c && mkdir $dir/c && tar -C $dir/c -xf $dir/pack \
+            && cmp $dir/b/text $dir/c/b/text || bad "tar -$pack"
+    done
+    file $dir/pack | grep -q "XZ compressed" && ok "tar с gzip, bzip2 и xz, file" || bad "file: $(file $dir/pack)"
+    [ "$(find $dir -name text -print0 | xargs -0 cat | awk "END { print NR }")" = 300 ] && ok "find, xargs, awk" || bad "find, xargs, awk"
+    [ "$(hostname)" = "$(cat /proc/sys/kernel/hostname)" ] && ok "hostname" || bad "hostname"
+    ip -brief address | grep -q 10.0.2 && ping -c 1 -W 10 10.0.2.2 > /dev/null && ok "ip и ping" || bad "ip и ping"
+    lspci | grep -q "Host bridge: Intel" && ok "lspci знает названия" || bad "lspci: $(lspci | head -n 1)"
+    ssh -V && ssh-keygen -q -t ed25519 -N "" -f $dir/key && ok "ssh" || bad "ssh"
+    nano --version > /dev/null && htop --version > /dev/null && pstree 1 | grep -q systemd && lsusb --version > /dev/null \
+        && ok "nano, htop, pstree, lsusb" || bad "nano, htop, pstree или lsusb"
+}
 check_units() {
     local state failed
     state=$(systemctl is-system-running --wait)

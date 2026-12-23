@@ -1,0 +1,25 @@
+[package]
+name = "iputils"
+version = "20250605"
+release = 1
+description = "ping, tracepath и arping"
+url = "https://github.com/iputils/iputils"
+license = ["BSD-3-Clause", "GPL-2.0-or-later"]
+depends = ["glibc", "libcap"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/iputils/iputils/releases/download/20250605/iputils-20250605.tar.xz"
+sha256 = "6f213700dbf96b5cc4499ca70cb15ecd69c09f405b06785bb4a1a10b572b6276"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D BUILD_MANS=false -D USE_IDN=false -D USE_GETTEXT=false -D SKIP_TESTS=true \
+    -D BUILD_CLOCKDIFF=false -D NO_SETCAP_OR_SUID=true
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Обычному пользователю systemd разрешает ping без setuid, через net.ipv4.ping_group_range.
+'''

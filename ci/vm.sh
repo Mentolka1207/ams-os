@@ -23,7 +23,38 @@ if [ "${1:-}" != test ]; then
     exit
 fi
 
+# Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
+legacy=/usr/share/ovmf/OVMF.legacy.fd
+if [ -f /usr/share/ovmf/OVMF.fd ] && [ ! -f "$legacy" ]; then
+    echo "нет $legacy, установи его: sudo apt install ovmf-legacy" >&2
+    exit 1
+fi
+
 script=$(cat <<'END'
+# Видеокарт здесь нет, поэтому проверяем, что модули подходят к ядру и что переключатель выбирает нужный.
+check_gpu_drivers() {
+    local dir name unresolved rtx5050=pci:v000010DEd00002DD8sv000017AAsd00003E3Bbc03sc00i00
+    dir=/usr/lib/modules/$(uname -r)
+    zstd -qdc "$dir/symvers.zst" > /tmp/symvers
+    unresolved=$(depmod -n -e -E /tmp/symvers 2>&1 > /dev/null)
+    [ -z "$unresolved" ] && ok "всем модулям хватает символов ядра" || bad "$(head -n 5 <<< "$unresolved")"
+    for name in amdgpu nova_core nova_drm; do
+        modprobe $name && ok "модуль $name загружается" || bad "модуль $name"
+    done
+    # Без видеокарты официальный модуль обязан отказаться именно по этой причине.
+    modprobe nvidia 2>&1 | grep -q "No such device" && ok "модуль nvidia подходит к ядру" || bad "модуль nvidia: $(dmesg | tail -n 5)"
+    chosen() { modprobe --use-blacklist --show-depends "$rtx5050" | sed -n 's|.*/\([^/]*\)\.ko.*|\1|p' | tr - _ | grep -xE 'nouveau|nvidia|nova_core' | sort -u; }
+    [ "$(chosen)" = nouveau ] && ok "без выбора работает nouveau" || bad "без выбора: $(chosen)"
+    for name in nvidia nova nouveau; do
+        ams-gpu $name > /dev/null
+        case $(chosen) in $name | ${name}_core) ok "ams-gpu $name" ;; *) bad "ams-gpu $name: $(chosen)" ;; esac
+    done
+}
+check_bluetooth() {
+    # Без адаптера служба не нужна и сама не запускается.
+    modprobe bluetooth && systemctl start bluetooth && busctl --no-pager status org.bluez > /dev/null \
+        && ok "служба Bluetooth" || bad "служба Bluetooth: $(journalctl --no-pager -b -u bluetooth -n 10)"
+}
 . /etc/os-release
 [ "$ID" = ams ] && ok "$PRETTY_NAME" || bad "ID=$ID"
 case $(uname -r) in 7.4*-ams) ok "ядро $(uname -r)" ;; *) bad "ядро $(uname -r)" ;; esac
@@ -45,6 +76,10 @@ pci:v000010ECd0000B852sv000017AAsd00004853bc02sc80i00 rtw89_8852be
 pci:v000010ECd00008168sv000017AAsd000039DCbc02sc00i00 r8169
 pci:v00008086d0000A78Bsv000017AAsd00003E3Bbc03sc00i00 i915
 pci:v000010DEd00002DD8sv000017AAsd00003E3Bbc03sc00i00 nouveau
+pci:v000010DEd00002DD8sv000017AAsd00003E3Bbc03sc00i00 nvidia
+pci:v000010DEd00002DD8sv000017AAsd00003E3Bbc03sc00i00 nova_core
+pci:v00001002d00007480sv00001002sd00000000bc03sc00i00 amdgpu
+pci:v00001002d000015BFsv00001002sd00000000bc03sc00i00 amdgpu
 pci:v000010DEd000022ECsv000010DEsd00000000bc04sc03i00 snd_hda_intel
 pci:v00008086d00007A50sv000017AAsd0000382Bbc04sc03i80 snd_sof_pci_intel_tgl
 pci:v00008086d00007A4Csv000017AAsd0000380Bbc0Csc80i00 intel_lpss_pci
@@ -57,6 +92,12 @@ pci:v000015ADd00000405sv000015ADsd00000405bc03sc00i00 vmwgfx
 pci:v000015ADd00000740sv000015ADsd00000740bc08sc80i00 vmw_vmci
 pci:v00001274d00001371sv00001274sd00001371bc04sc01i00 snd_ens1371
 IDS
+check_commands
+check_gpu_drivers
+check_bluetooth
+useradd --create-home --groups wheel tester && echo tester:пароль | chpasswd
+su tester -c "sudo -S id -u" <<< пароль | grep -qx 0 && ok "sudo с паролем" || bad "sudo"
+su tester -c "sudo -k -S id -u" <<< неверно | grep -qx 0 && bad "sudo принял неверный пароль" || ok "sudo отверг неверный пароль"
 check_signatures
 check_units
 finish
@@ -78,16 +119,44 @@ card=$(sed -n '2s/\t.*//p' /proc/net/route)
     && ok "данные идут через vmxnet3" || bad "vmxnet3, интерфейс $card"
 for _ in {1..30}; do [ -e /dev/snd/pcmC0D0p ] && break; sleep 1; done
 grep -q HDA-Intel /proc/asound/cards && [ -e /dev/snd/pcmC0D0p ] && ok "звуковая карта HDA" || bad "звук: $(cat /proc/asound/cards)"
+# Звук обычного пользователя: программа для ALSA, PipeWire, карта. Записанное проверит ci/vm.sh.
+useradd --create-home --groups audio tester
+systemctl start "user@$(id -u tester)"
+as_tester() { su tester -c "XDG_RUNTIME_DIR=/run/user/$(id -u tester) ${*@Q}"; }
+for _ in {1..60}; do as_tester wpctl inspect @DEFAULT_AUDIO_SINK@ 2> /dev/null | grep -q alsa_output && break; sleep 1; done
+as_tester wpctl inspect @DEFAULT_AUDIO_SINK@ | grep -q alsa_output && ok "PipeWire видит карту" || { bad "PipeWire"; as_tester wpctl status; as_tester journalctl --user --no-pager -n 30; }
+failed=$(as_tester systemctl --user --failed --no-legend --plain --no-pager)
+[ -z "$failed" ] && ok "в сеансе пользователя упавших служб нет" || bad "$failed"
+as_tester wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0
+as_tester timeout 120 speaker-test -c 2 -t sine -f 440 -l 1 > /tmp/speaker 2>&1 && ok "звук проигран через PipeWire" || bad "$(tail -n 5 /tmp/speaker)"
 check_units
 finish
 END
 )
+# Без wwn у диска драйвер mptsas его не находит.
 truncate -s 64M "$tmp/fusion.raw"
 cp "$ovmf_vars" "$tmp/vars.fd"
+# В OVMF.legacy.fd код и переменные лежат одним файлом.
+if [ -f "$legacy" ]; then
+    cp "$legacy" "$tmp/legacy.fd"
+    args=("${args[@]/#if=pflash,format=raw,readonly=on,file=*/if=pflash,format=raw,file=$tmp/legacy.fd}")
+    for i in "${!args[@]}"; do
+        if [ "${args[i]}" = "if=pflash,format=raw,file=$tmp/vars.fd" ]; then unset "args[i-1]" "args[i]"; fi
+    done
+fi
 args=("${args[@]/virtio-net-pci/vmxnet3}")
 args=("${args[@]/virtio-blk-pci,/scsi-hd,bus=pvscsi.0,}")
 args=(-device pvscsi,id=pvscsi "${args[@]}"
     -device mptsas1068,id=fusion
-    -drive "if=none,id=extra,format=raw,file=$tmp/fusion.raw" -device scsi-hd,bus=fusion.0,drive=extra
-    -audiodev none,id=audio -device ich9-intel-hda -device hda-duplex,audiodev=audio)
+    -drive "if=none,id=extra,format=raw,file=$tmp/fusion.raw" -device scsi-hd,bus=fusion.0,drive=extra,wwn=0x5000c50000000001
+    -audiodev "wav,id=audio,path=$tmp/sound.wav" -device ich9-intel-hda -device hda-output,audiodev=audio)
 run_test boot-vmware "$test_head$vmware"
+# Всё, что виртуальная машина проиграла, QEMU записал в файл: 16 бит со знаком после заголовка в 44 байта.
+python3 - "$tmp/sound.wav" <<'END'
+import array, sys
+data = open(sys.argv[1], "rb").read()[44:]
+peak = max(map(abs, array.array("h", data[: len(data) // 2 * 2])), default=0)
+if peak < 1000:
+    sys.exit(f"ОШИБКА: звука в записи нет, наибольшее отклонение {peak}")
+print(f"Звук записан, наибольшее отклонение {peak} из 32767")
+END

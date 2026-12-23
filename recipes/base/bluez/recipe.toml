@@ -1,0 +1,31 @@
+[package]
+name = "bluez"
+version = "5.88"
+release = 1
+description = "Bluetooth: служба и команда bluetoothctl"
+url = "http://www.bluez.org/"
+license = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
+depends = ["glibc", "glib2", "dbus", "readline", "systemd", "alsa-lib"]
+makedepends = ["cross-gcc"]
+backup = ["etc/bluetooth/main.conf", "etc/bluetooth/input.conf", "etc/bluetooth/network.conf"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz"
+sha256 = "6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc --localstatedir=/var \
+    --libexecdir=/usr/lib --disable-manpages --disable-cups --disable-obex --enable-library \
+    --with-dbusconfdir=/usr/share --with-dbussystembusdir=/usr/share/dbus-1/system-services \
+    --with-dbussessionbusdir=/usr/share/dbus-1/services --with-udevdir=/usr/lib/udev \
+    --with-systemdsystemunitdir=/usr/lib/systemd/system --with-systemduserunitdir=/usr/lib/systemd/user
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la
+install -Dm644 -t "$pkgdir/etc/bluetooth" src/main.conf
+# Адаптер включается сам, как в других системах.
+sed -i 's/^#\?AutoEnable=.*/AutoEnable=true/' "$pkgdir/etc/bluetooth/main.conf"
+install -Dm644 "$filesdir/bluez.preset" "$pkgdir/usr/lib/systemd/user-preset/50-bluez.preset"
+'''

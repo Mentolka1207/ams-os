@@ -1,0 +1,52 @@
+[package]
+name = "nvidia-open"
+version = "620.73.04"
+release = 1
+description = "Официальные модули ядра NVIDIA для RTX 20 и новее"
+url = "https://github.com/NVIDIA/open-gpu-kernel-modules"
+license = ["MIT", "GPL-2.0-only"]
+depends = ["linux", "ams-gpu"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://github.com/NVIDIA/open-gpu-kernel-modules"
+tag = "620.73.04"
+commit = "a4b95f6a2db0bba10ccaccef79190a3c18dcf14a"
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz"
+sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
+
+[build]
+script = '''
+# При новой версии ядра здесь меняются и исходники ядра, и release: модули подходят только к своему ядру.
+modules=$(echo /sysroot/usr/lib/modules/*)
+release=${modules##*/}
+export KBUILD_BUILD_TIMESTAMP="$(date -u -d @$SOURCE_DATE_EPOCH)"
+export KBUILD_BUILD_USER=ams KBUILD_BUILD_HOST=ams KBUILD_BUILD_VERSION=1
+rust=/usr/lib/rust-1.85/bin
+kernel=(ARCH=x86 CROSS_COMPILE=$TARGET- RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85 RUSTFMT=$rust/rustfmt
+    BINDGEN=bindgen-0.71 RUST_LIB_SRC=$(echo /usr/src/rustc-1.85*/library))
+
+# Дерево ядра с теми же настройками, с которыми собран пакет linux.
+cd "$srcdir"/linux-*
+scripts/extract-ikconfig "$modules/vmlinuz" > .config
+make "${kernel[@]}" olddefconfig
+make -j$JOBS "${kernel[@]}" modules_prepare
+[ "$(make -s "${kernel[@]}" kernelrelease)" = "$release" ]
+zstd -q -d "$modules/symvers.zst" -o Module.symvers
+tree=$PWD
+
+cd "$srcdir/open-gpu-kernel-modules-$version"
+# Свои файлы NVIDIA знают эту архитектуру только как x86_64.
+make -j$JOBS modules SYSSRC="$tree" "${kernel[@]}" ARCH=x86_64 TARGET_ARCH=x86_64 \
+    CC=$TARGET-gcc CXX=$TARGET-g++ LD=$TARGET-ld AR=$TARGET-ar OBJCOPY=$TARGET-objcopy
+dir="$pkgdir/usr/lib/modules/$release/extra"
+install -d "$dir"
+for file in kernel-open/*.ko; do
+    $TARGET-strip --strip-debug "$file"
+    zstd -q "$file" -o "$dir/${file##*/}.zst"
+done
+install -Dm644 "$filesdir/nvidia.conf" "$pkgdir/usr/lib/modprobe.d/nvidia.conf"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+'''

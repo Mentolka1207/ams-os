@@ -1,0 +1,32 @@
+[package]
+name = "lua"
+version = "5.4.8"
+release = 1
+description = "Язык Lua, на нём написаны правила WirePlumber"
+url = "https://www.lua.org/"
+license = ["MIT"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/l/lua5.4/lua5.4_5.4.8.orig.tar.gz"
+sha256 = "4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae"
+
+[build]
+script = '''
+cd "$name-$version"
+make -j$JOBS linux CC="$TARGET-gcc -std=gnu99" AR="$TARGET-ar rcu" RANLIB=$TARGET-ranlib MYCFLAGS=-fPIC
+cd src
+$TARGET-gcc -shared -Wl,-soname,liblua.so.5.4 -o liblua.so.5.4 \
+    $($TARGET-ar t liblua.a) -lm -ldl
+$TARGET-gcc -o lua lua.o -L. -l:liblua.so.5.4 -lm -ldl
+install -Dm755 -t "$pkgdir/usr/bin" lua
+install -Dm755 -t "$pkgdir/usr/lib" liblua.so.5.4
+ln -s liblua.so.5.4 "$pkgdir/usr/lib/liblua.so"
+install -Dm644 -t "$pkgdir/usr/include" lua.h luaconf.h lualib.h lauxlib.h lua.hpp
+install -d "$pkgdir/usr/lib/pkgconfig"
+printf '%s\n' prefix=/usr 'libdir=${prefix}/lib' 'includedir=${prefix}/include' '' 'Name: Lua' \
+    'Description: Lua' "Version: $version" 'Libs: -L${libdir} -llua -lm -ldl' 'Cflags: -I${includedir}' \
+    > "$pkgdir/usr/lib/pkgconfig/lua.pc"
+ln -s lua.pc "$pkgdir/usr/lib/pkgconfig/lua5.4.pc"
+'''

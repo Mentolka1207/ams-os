@@ -1,0 +1,30 @@
+[package]
+name = "sudo"
+version = "1.9.17p2"
+release = 1
+description = "Команда от имени администратора"
+url = "https://www.sudo.ws/"
+license = ["ISC"]
+depends = ["glibc", "pam", "bash", "zlib", "openssl"]
+makedepends = ["cross-gcc"]
+backup = ["etc/sudoers", "etc/sudoers.d/wheel", "etc/pam.d/sudo", "etc/sudo.conf", "etc/sudo_logsrvd.conf"]
+
+[[source]]
+url = "https://github.com/sudo-project/sudo/releases/download/v1.9.17p2/sudo-1.9.17p2.tar.gz"
+sha256 = "4a38a1ab3adb1199257edc2a7c4a2bd714665eb605b04368843b06dada2cfcfb"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --sbindir=/usr/bin --libexecdir=/usr/lib \
+    --sysconfdir=/etc --with-rundir=/run/sudo --with-vardir=/var/lib/sudo --disable-nls --with-pam \
+    --with-logfac=auth --with-env-editor --with-editor=/usr/bin/nano --without-sendmail \
+    --with-secure-path=/usr/bin --with-passprompt="[sudo] пароль для %p: " --disable-tmpfiles.d \
+    sudo_cv_func_unsetenv_void=no
+make -j$JOBS
+make DESTDIR="$pkgdir" install_uid=$(id -u) install_gid=$(id -g) install
+rm -rf "$pkgdir/run" "$pkgdir/usr/share/doc"
+find "$pkgdir/usr/lib/sudo" -name '*.la' -delete
+install -Dm644 "$filesdir/sudo.pam" "$pkgdir/etc/pam.d/sudo"
+install -Dm440 "$filesdir/wheel" "$pkgdir/etc/sudoers.d/wheel"
+'''

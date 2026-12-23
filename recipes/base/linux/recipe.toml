@@ -1,7 +1,7 @@
 [package]
 name = "linux"
 version = "7.4"
-release = 4
+release = 5
 description = "Ядро Linux и его модули"
 url = "https://www.kernel.org/"
 license = ["GPL-2.0-only"]
@@ -24,9 +24,13 @@ export ARCH=$karch CROSS_COMPILE=$TARGET-
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d @$SOURCE_DATE_EPOCH)"
 export KBUILD_BUILD_USER=ams KBUILD_BUILD_HOST=ams KBUILD_BUILD_VERSION=1
 
-make defconfig
+# Rust нужен только драйверу Nova. Версии как в Documentation/rust/quick-start.rst для Ubuntu 24.04.
+rust=(RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85 RUSTFMT=/usr/lib/rust-1.85/bin/rustfmt BINDGEN=bindgen-0.71
+    RUST_LIB_SRC=$(echo /usr/src/rustc-1.85*/library))
+make "${rust[@]}" rustavailable
+make "${rust[@]}" defconfig
 scripts/kconfig/merge_config.sh -m .config "$filesdir/ams.config"
-make olddefconfig
+make "${rust[@]}" olddefconfig
 # olddefconfig молча выбрасывает параметры, для которых не хватает зависимостей.
 missing=0
 while IFS= read -r line; do
@@ -35,11 +39,13 @@ while IFS= read -r line; do
 done < "$filesdir/ams.config"
 [ $missing = 0 ]
 
-make -j$JOBS
-release=$(make -s kernelrelease)
-make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 modules_install
+make -j$JOBS "${rust[@]}"
+release=$(make -s "${rust[@]}" kernelrelease)
+make "${rust[@]}" INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 modules_install
 rm -f "$pkgdir/usr/lib/modules/$release"/{build,source}
 install -Dm644 $kimage "$pkgdir/usr/lib/modules/$release/vmlinuz"
+# Список символов ядра, по нему сборка nvidia-open проверяет свои модули.
+zstd -q Module.symvers -o "$pkgdir/usr/lib/modules/$release/symvers.zst"
 
 # На установленной системе новое ядро само попадает на загрузочный раздел.
 install -Dm755 "$filesdir/kernel-update" "$pkgdir/usr/lib/ams/kernel-update"

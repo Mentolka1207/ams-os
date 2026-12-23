@@ -1,0 +1,27 @@
+[package]
+name = "dbus"
+version = "1.16.2"
+release = 1
+description = "Библиотека D-Bus и её команды, саму шину ведёт dbus-broker"
+url = "https://www.freedesktop.org/wiki/Software/dbus/"
+license = ["AFL-2.1 OR GPL-2.0-or-later"]
+depends = ["glibc", "systemd", "dbus-broker"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/d/dbus/dbus_1.16.2.orig.tar.xz"
+sha256 = "0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D message_bus=false -D modular_tests=disabled -D apparmor=disabled -D libaudit=disabled -D selinux=disabled \
+    -D doxygen_docs=disabled -D ducktype_docs=disabled -D xml_docs=disabled -D qt_help=disabled \
+    -D x11_autolaunch=disabled -D systemd=enabled --sysconfdir=/etc --localstatedir=/var
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Настройки шины приходят из dbus-broker.
+rm -rf "$pkgdir"/usr/share/{doc,dbus-1,xml} "$pkgdir"/etc "$pkgdir"/var "$pkgdir"/usr/lib/{systemd,sysusers.d,tmpfiles.d}
+'''

@@ -1,0 +1,25 @@
+[package]
+name = "iproute2"
+version = "7.4.0"
+release = 1
+description = "Настройка сети: ip и ss"
+url = "https://wiki.linuxfoundation.org/networking/iproute2"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc", "libcap"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/utils/net/iproute2/iproute2-7.4.0.tar.xz"
+sha256 = "4aeec92e1997e8a01ed67dd3677f243dd8c4342f972e82e7cd57dfdad92ec250"
+
+[build]
+script = '''
+cd "$name-$version"
+export CC=$TARGET-gcc AR=$TARGET-ar HOSTCC=gcc PKG_CONFIG=pkg-config
+./configure --prefix /usr --libdir /usr/lib
+args=(CC=$TARGET-gcc AR=$TARGET-ar HOSTCC=gcc SBINDIR=/usr/bin KERNEL_INCLUDE=/sysroot/usr/include
+    DBM_INCLUDE=/nonexistent "CCOPTS=$CFLAGS")
+make -j$JOBS "${args[@]}"
+make "${args[@]}" DESTDIR="$pkgdir" install
+rm -rf "$pkgdir"/usr/share/{man,doc}
+'''

@@ -1,0 +1,48 @@
+#!/usr/bin/bash
+# Выбирает драйвер видеокарты NVIDIA. Действует после перезагрузки.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+# Файл с тем же именем в /etc заменяет настройку из /usr/lib/modprobe.d.
+conf=/etc/modprobe.d/ams-gpu.conf
+nvidia=(nvidia nvidia_drm nvidia_modeset nvidia_uvm)
+nouveau=(nouveau)
+nova=(nova_core nova_drm)
+
+usage() {
+    cat <<END
+ams-gpu           показать, какой драйвер выбран и какой работает
+ams-gpu nvidia    официальный драйвер NVIDIA, единственный с CUDA
+ams-gpu nouveau   открытый драйвер из ядра, без CUDA
+ams-gpu nova      новый открытый драйвер, пока без вывода на экран и без CUDA
+END
+}
+
+status() {
+    local chosen=nouveau dev driver
+    if [ -e "$conf" ]; then chosen=$(sed -n 's/^# выбран //p' "$conf"); fi
+    echo "Выбран: $chosen"
+    for dev in /sys/bus/pci/devices/*; do
+        [ "$(< "$dev/vendor")" = 0x10de ] && [[ $(< "$dev/class") = 0x03* ]] || continue
+        driver=нет
+        if [ -e "$dev/driver" ]; then driver=$(basename "$(readlink -f "$dev/driver")"); fi
+        echo "Видеокарта ${dev##*/}: работает $driver"
+    done
+}
+
+case ${1:-} in
+    "") status; exit ;;
+    nvidia) module=nvidia; off=("${nouveau[@]}" "${nova[@]}") ;;
+    nouveau) module=nouveau; off=("${nvidia[@]}" "${nova[@]}") ;;
+    nova) module=nova_core; off=("${nvidia[@]}" "${nouveau[@]}") ;;
+    -h | --help) usage; exit ;;
+    *) usage >&2; exit 2 ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "Нужны права администратора: sudo ams-gpu $1" >&2; exit 1; }
+# При установке системы работает другое ядро, поэтому ищем модуль среди всех установленных.
+compgen -G "/usr/lib/modules/*/modules.dep" > /dev/null \
+    && grep -qE "/${module//_/[-_]}\.ko" /usr/lib/modules/*/modules.dep \
+    || { echo "Драйвер $1 не установлен." >&2; exit 1; }
+mkdir -p "${conf%/*}"
+{ echo "# выбран $1"; printf 'blacklist %s\n' "${off[@]}"; } > "$conf"
+echo "Выбран $1. Перезагрузи компьютер."
