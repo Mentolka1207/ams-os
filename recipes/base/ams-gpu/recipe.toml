@@ -1,7 +1,7 @@
 [package]
 name = "ams-gpu"
 version = "0.7"
-release = 1
+release = 2
 description = "Выбор драйвера видеокарты NVIDIA: официальный, nouveau или Nova"
 url = "https://github.com/Mentolka1207/ams-os"
 license = ["MIT"]
@@ -12,4 +12,6 @@ depends = ["bash", "coreutils", "kmod"]
 script = '''
 install -Dm755 "$filesdir/ams-gpu" "$pkgdir/usr/bin/ams-gpu"
 install -Dm644 "$filesdir/ams-gpu.conf" "$pkgdir/usr/lib/modprobe.d/ams-gpu.conf"
+install -Dm755 "$filesdir/modules-depmod" "$pkgdir/usr/lib/ams/modules-depmod"
+install -Dm644 -t "$pkgdir/usr/share/libalpm/hooks" "$filesdir/70-modules-depmod.hook"
 '''

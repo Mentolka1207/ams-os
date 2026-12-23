@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Вызывает хук pacman, пути приходят на stdin. Без этого modprobe не видит модули не из пакета linux.
+set -eu
+while read -r path; do
+    version=${path#usr/lib/modules/}
+    echo "${version%%/*}"
+done | sort -u | while read -r version; do
+    # Ядро могли удалить в этой же операции.
+    [ -e "/usr/lib/modules/$version/vmlinuz" ] || continue
+    depmod -a "$version"
+done
