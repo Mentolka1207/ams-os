@@ -1,7 +1,7 @@
 [package]
 name = "linux-firmware"
 version = "20261124"
-release = 1
+release = 2
 description = "Прошивки устройств, драйверы которых включены в ядре AMS"
 url = "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"
 license = ["LicenseRef-WHENCE"]
@@ -18,8 +18,10 @@ cd "$name-$version"
 fw="$pkgdir/usr/lib/firmware"
 mkdir -p "$fw"
 # Весь набор занимает больше гигабайта, поэтому только нужное:
-# rtw89/rtw8852b: Wi-Fi RTL8852BE; rtl_nic: проводная сеть Realtek; adls и tgl: графика Raptor Lake-S.
-for prefix in rtw89/rtw8852b rtl_nic/ i915/adls_ i915/tgl_; do
+# rtw89/rtw8852b: Wi-Fi RTL8852BE; rtl8852bu: его же Bluetooth, настройки к нему общие с rtl8761bu;
+# rtl_nic: проводная сеть Realtek; adls и tgl: графика Raptor Lake-S.
+# Прошивка NVIDIA большая и лежит отдельно, в linux-firmware-nvidia.
+for prefix in rtw89/rtw8852b rtl_bt/rtl8761bu_config rtl_bt/rtl8852bu_ rtl_nic/ i915/adls_ i915/tgl_; do
     ./copy-firmware.sh --zstd --path "$prefix" "$fw"
 done
 install -Dm644 -t "$pkgdir/usr/share/licenses/$name" WHENCE LICENSES/LICENCE.rtlwifi_firmware.txt LICENSES/LICENSE.i915

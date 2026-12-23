@@ -86,6 +86,13 @@ systemctl is-active --quiet iwd systemd-networkd systemd-resolved && ok "слу�
 console_on_screen
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 && ok "сеть" || bad "сеть"
 check_signatures
+for file in rtw89/rtw8852b_fw-1.bin rtl_bt/rtl8852bu_fw.bin rtl_bt/rtl8852bu_config.bin intel/sof/sof-rpl-s.ri intel/sof-tplg/sof-hda-generic-2ch.tplg; do
+    [ -s "/usr/lib/firmware/$file.zst" ] && ok "прошивка $file" || bad "нет прошивки $file"
+done
+# Без видеокарты NVIDIA установщик эту прошивку не ставит, поэтому ставим сами.
+pacman -Q linux-firmware-nvidia 2> /dev/null && bad "лишняя прошивка NVIDIA"
+pacman -S --noconfirm --noprogressbar linux-firmware-nvidia && zstd -tq /usr/lib/firmware/nvidia/gb207/gsp/{gsp,fmc,bootloader}-570.144.bin.zst \
+    && ok "прошивка RTX 5050" || bad "прошивка RTX 5050"
 rm -f /efi/loader/entries/*.conf
 pacman -S --noconfirm --noprogressbar linux && ls /efi/loader/entries/*.conf > /dev/null && ok "pacman обновляет ядро в загрузчике" || bad "ядро не попало в загрузчик"
 check_units

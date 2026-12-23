@@ -9,7 +9,15 @@ target=/run/ams-target
 min_gib=8
 packages=(ams-keyring ams-release bash btrfs-progs ca-certificates coreutils curl dbus-broker
     dosfstools gcc-libs grep iana-etc iwd kbd kmod less linux linux-firmware pacman procps-ng sed
-    shadow systemd tzdata util-linux wireless-regdb zlib)
+    shadow sof-firmware systemd tzdata util-linux wireless-regdb zlib)
+
+# Прошивка NVIDIA большая, ставим её только туда, где есть такая видеокарта.
+for dev in /sys/bus/pci/devices/*; do
+    if [ "$(< "$dev/vendor")" = 0x10de ] && [[ $(< "$dev/class") = 0x03* ]]; then
+        packages+=(linux-firmware-nvidia)
+        break
+    fi
+done
 
 die() { printf '\nОшибка: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }

@@ -101,6 +101,13 @@ console_on_screen() {
         && [ "$(cat /sys/class/vtconsole/vtcon1/bind)" = 1 ] && ok "консоль на экране" || bad "на экране нет консоли"
     setfont -C /dev/tty1 -O /tmp/font && [ "$(stat -c %s /tmp/font)" -gt 10000 ] && ok "шрифт консоли" || bad "шрифт консоли"
 }
+# Для каждого устройства в ядре есть драйвер. Сами устройства при этом не нужны.
+check_drivers() {
+    local id want
+    while read -r id want; do
+        modprobe -R "$id" 2> /dev/null | tr - _ | grep -qx "$want" && ok "драйвер $want" || bad "нет драйвера $want для $id"
+    done
+}
 check_units() {
     local state failed
     state=$(systemctl is-system-running --wait)

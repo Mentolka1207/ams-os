@@ -1,7 +1,7 @@
 [package]
 name = "linux"
 version = "7.4"
-release = 3
+release = 4
 description = "Ядро Linux и его модули"
 url = "https://www.kernel.org/"
 license = ["GPL-2.0-only"]

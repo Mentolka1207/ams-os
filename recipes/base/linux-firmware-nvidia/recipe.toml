@@ -1,0 +1,26 @@
+[package]
+name = "linux-firmware-nvidia"
+version = "20261124"
+release = 1
+description = "Прошивка GSP для видеокарт NVIDIA GeForce RTX 50, нужна драйверу nouveau"
+url = "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"
+license = ["LicenseRef-LICENCE.nvidia"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz"
+sha256 = "2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54"
+
+[build]
+script = '''
+cd "linux-firmware-$version"
+fw="$pkgdir/usr/lib/firmware"
+mkdir -p "$fw"
+# Порядок важен: gb207 (RTX 5050) и соседние ссылаются на gb202, а тот на общий файл из ga102.
+for prefix in nvidia/ga102/gsp/gsp-570 nvidia/gb202/ nvidia/gb203 nvidia/gb205 nvidia/gb206 nvidia/gb207; do
+    ./copy-firmware.sh --zstd --path "$prefix" "$fw"
+done
+[ -e "$fw/nvidia/gb207/gsp/gsp-570.144.bin.zst" ]
+install -Dm644 -t "$pkgdir/usr/share/licenses/$name" LICENSES/LICENCE.nvidia
+'''

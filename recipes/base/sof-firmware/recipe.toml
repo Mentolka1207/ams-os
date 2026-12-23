@@ -1,0 +1,28 @@
+[package]
+name = "sof-firmware"
+version = "2026.09.2"
+release = 1
+description = "Прошивка звукового процессора Intel, без неё не работает микрофон ноутбука"
+url = "https://github.com/thesofproject/sof-bin"
+license = ["LicenseRef-LICENCE.Intel"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+git = "https://github.com/thesofproject/sof-bin"
+tag = "v2026.09.2"
+commit = "fcd5ae85ead7ecd67ff199335b61fac825843ca0"
+
+[build]
+script = '''
+cd "sof-bin-v$version"
+fw="$pkgdir/usr/lib/firmware/intel"
+# Только Raptor Lake-S с обычным HDA-кодеком. Ядро 7.4 берёт для него прошивку IPC3, это ветка 2.2.
+# В sof-bin sof-rpl-s.ri ссылается на sof-adl-s.ri.
+install -d "$fw/sof" "$fw/sof-tplg"
+zstd --quiet < v2.2.x/sof-v2.2/intel-signed/sof-rpl-s.ri > "$fw/sof/sof-rpl-s.ri.zst"
+for file in v2.2.x/sof-tplg-v2.2.1/sof-hda-generic*.tplg; do
+    zstd --quiet < "$file" > "$fw/sof-tplg/${file##*/}.zst"
+done
+install -Dm644 -t "$pkgdir/usr/share/licenses/$name" LICENCE.Intel
+'''
