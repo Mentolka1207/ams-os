@@ -49,6 +49,7 @@ ShellRoot {
                 volume: Audio.available ? Audio.percent : null,
                 muted: Audio.muted,
                 calendar: Calendar.title,
+                events: Events.on(Calendar.selected).map(event => event.time + " " + event.title),
                 calculator: Calculator.visible ? Calculator.expression : null,
                 calculatorError: Calculator.error,
                 powerError: Power.error

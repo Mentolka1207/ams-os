@@ -269,6 +269,65 @@ ask shot flyout-calendar-next
 ask keys esc
 wait_for no_layer tester ams-flyout && wait_for shell "$(month 0)" && ok "календарь вернулся к текущему месяцу" || bad "календарь: $(shell_state)"
 
+# События: ошибка во времени, добавление с клавиатуры, напоминание, удаление щелчком.
+events=/home/tester/.config/ams/calendar.json
+notified() { wait_for layer tester ams-notifications && grep -q '"reminded": *true' $events && ! grep -q '"reminded": *false' $events; }
+dismiss() { sleep 1; click -28 64; wait_for no_layer tester ams-notifications || bad "напоминание не закрылось"; }
+# event <дата> <время>: файл с одним событием, о котором ещё не напоминали
+event() { echo "[{ \"id\": 1, \"date\": \"$1\", \"time\": \"$2\", \"title\": \"Поезд\", \"remind\": 0, \"reminded\": false }]" > $events; }
+click $((screen_width / 2)) 18
+wait_for layer tester ams-flyout
+sleep 1
+at=$(date -d '+5 minutes' +%H:%M)
+ask keys tab
+ask type 99
+ask keys tab
+ask type doctor
+ask keys ret
+sleep 1
+ask shot flyout-event-error
+[ ! -s $events ] && ok "неверное время не принято" || bad "неверное время: $(cat $events)"
+for key in tab backspace backspace; do ask keys $key; done
+ask type "${at/:/}"
+ask keys ret
+wait_for shell "\"events\":\\[\"$at doctor\"\\]" && grep -q '"title": "doctor"' $events && ok "событие добавлено и сохранено" || bad "событие: $(shell_state) $(cat $events)"
+wait_for notified && ok "напоминание за 10 минут" || bad "напоминание: $(cat $events)"
+sleep 1
+ask shot flyout-events
+weeks=$((((10#$(date -d "$(date +%Y-%m-01)" +%u) - 1 + $(date -d "$(date +%Y-%m-01) +1 month -1 day" +%d)) + 6) / 7))
+click $((screen_width / 2 + 139)) $((176 + 34 * weeks))
+wait_for shell '"events":\[\]' && ! grep -q doctor $events && ok "событие удаляется" || bad "удаление: $(cat $events)"
+ask keys esc
+wait_for no_layer tester ams-flyout
+dismiss
+event $(date -d '+1 minute' '+%F %H:%M')
+sleep 2
+no_layer tester ams-notifications && ok "раньше времени напоминания нет" || bad "напоминание раньше времени"
+{ wait_for layer tester ams-notifications || notified; } && notified && [ "$(date +%S)" -lt 10 ] && ok "напоминание вовремя" || bad "напоминание в $(date +%T): $(cat $events)"
+ask shot reminder
+dismiss
+as_tester systemctl --user stop ams-shell
+event $(date -d yesterday +%F) 10:00
+as_tester systemctl --user start ams-shell
+wait_for layer tester ams-panel
+{ notified || notified; } && ok "о пропущенном напоминает после включения" || bad "пропущенное: $(cat $events)"
+dismiss
+echo '[{ сломано' > $events
+sleep 1
+click $((screen_width / 2)) 18
+wait_for layer tester ams-flyout
+sleep 1
+ask keys tab
+ask type 10
+ask keys tab
+ask type lost
+ask keys ret
+sleep 1
+ask shot flyout-events-broken
+[ "$(cat $events)" = '[{ сломано' ] && ok "испорченный файл событий не перезаписан" || bad "испорченный файл: $(cat $events)"
+ask keys esc
+rm $events
+
 # Калькулятор: сначала счёт, потом окно с настоящими клавишами в обеих раскладках.
 calculate() {
     local got

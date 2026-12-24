@@ -1,19 +1,25 @@
 import QtQuick
 import qs.common
 
-// Месяц под часами. Листают стрелки, клавиши влево и вправо и колесо мыши.
+// Месяц и события под часами. Листают стрелки, клавиши влево и вправо и колесо мыши.
 Flyout {
     id: root
     centered: true
     cardWidth: 340
-    onVisibleChanged: Calendar.shift = 0
+    onVisibleChanged: {
+        Calendar.show(0);
+        form.reset();
+        month.forceActiveFocus();
+    }
 
     Item {
+        id: month
         width: parent.width
         height: body.height
         focus: true
-        Keys.onLeftPressed: Calendar.shift--
-        Keys.onRightPressed: Calendar.shift++
+        KeyNavigation.tab: form.first
+        Keys.onLeftPressed: Calendar.show(Calendar.shift - 1)
+        Keys.onRightPressed: Calendar.show(Calendar.shift + 1)
 
         WheelHandler {
             // Тачпад присылает много мелких шагов, месяц меняет только полный.
@@ -22,7 +28,8 @@ Flyout {
                 steps += event.angleDelta.y / 120;
                 const whole = Math.trunc(steps);
                 steps -= whole;
-                Calendar.shift -= whole;
+                if (whole)
+                    Calendar.show(Calendar.shift - whole);
             }
         }
 
@@ -38,7 +45,7 @@ Flyout {
                 PanelButton {
                     anchors.left: parent.left
                     icon: "previous"
-                    onClicked: Calendar.shift--
+                    onClicked: Calendar.show(Calendar.shift - 1)
                 }
 
                 // Щелчок по названию возвращает текущий месяц.
@@ -46,13 +53,13 @@ Flyout {
                     anchors.centerIn: parent
                     text: Calendar.title
                     bold: true
-                    onClicked: Calendar.shift = 0
+                    onClicked: Calendar.show(0)
                 }
 
                 PanelButton {
                     anchors.right: parent.right
                     icon: "next"
-                    onClicked: Calendar.shift++
+                    onClicked: Calendar.show(Calendar.shift + 1)
                 }
             }
 
@@ -83,17 +90,39 @@ Flyout {
                     Item {
                         id: day
                         required property date modelData
-                        readonly property bool today: Calendar.isToday(modelData)
+                        readonly property bool today: Calendar.same(modelData, Time.now)
+                        readonly property bool selected: Calendar.same(modelData, Calendar.selected)
                         width: grid.cell
-                        height: 36
+                        height: 34
 
                         Rectangle {
                             anchors.centerIn: parent
-                            width: 32
-                            height: 32
-                            radius: 16
-                            visible: day.today
-                            color: Theme.accent
+                            width: 30
+                            height: 30
+                            radius: 15
+                            color: day.today ? Theme.accent : mouse.containsMouse ? Theme.hover : "transparent"
+                            border.width: day.selected ? 2 : 0
+                            border.color: day.today ? Theme.text : Theme.accent
+                        }
+
+                        // Точка под числом: в этот день что-то есть.
+                        Rectangle {
+                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 4 }
+                            width: 4
+                            height: 4
+                            radius: 2
+                            visible: Events.on(day.modelData).length > 0
+                            color: day.today ? Theme.night : Theme.accent
+                        }
+
+                        MouseArea {
+                            id: mouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                Calendar.pick(day.modelData);
+                                month.forceActiveFocus();
+                            }
                         }
 
                         Label {
@@ -108,5 +137,44 @@ Flyout {
                 }
             }
         }
+    }
+
+    Label {
+        text: Time.locale.toString(Calendar.selected, "d MMMM, dddd")
+        color: Theme.muted
+    }
+
+    ListView {
+        width: parent.width
+        height: Math.min(contentHeight, 5 * 36)
+        visible: count > 0
+        clip: true
+        model: Events.on(Calendar.selected)
+
+        delegate: Item {
+            id: row
+            required property var modelData
+            width: ListView.view.width
+            height: 36
+
+            ListRow {
+                width: parent.width - remove.width
+                icon: row.modelData.remind >= 0 ? "bell" : ""
+                text: (row.modelData.time ? row.modelData.time + "  " : "") + row.modelData.title
+            }
+
+            PanelButton {
+                id: remove
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                icon: "close"
+                iconSize: 12
+                onClicked: Events.remove(row.modelData.id)
+            }
+        }
+    }
+
+    EventForm {
+        id: form
+        width: parent.width
     }
 }
