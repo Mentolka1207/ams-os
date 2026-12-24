@@ -9,7 +9,7 @@
     </Style>
   </Window.Styles>
   <Panel>
-    <ScrollViewer x:Name="Page">
+    <ScrollViewer x:Name="Page" Focusable="True" FocusAdorner="{x:Null}">
       <StackPanel Spacing="12" Margin="12" MaxWidth="560">
         <Border x:Name="BrokenCard" Classes="card" IsVisible="False">
           <TextBlock x:Name="BrokenText" Foreground="{StaticResource Danger}" TextWrapping="Wrap" />
@@ -28,7 +28,7 @@
             </Border>
             <TextBlock x:Name="WallpaperText" Classes="muted" TextTrimming="PrefixCharacterEllipsis" />
             <WrapPanel ItemSpacing="8" LineSpacing="8">
-              <Button x:Name="ChooseButton" Classes="main" Content="Выбрать картинку…" Click="OnChoose" />
+              <Button Classes="main" Content="Выбрать картинку…" Click="OnChoose" />
               <Button x:Name="ResetButton" Content="Вернуть стандартные" Click="OnReset" />
             </WrapPanel>
           </StackPanel>

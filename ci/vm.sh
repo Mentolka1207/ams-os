@@ -161,10 +161,10 @@ layer() { as "$1" niri msg layers | grep -q "Namespace: \"$2\""; }
 no_layer() { ! layer "$@"; }
 # Щелчок мышью в точку экрана. Отрицательный x считается от правого края.
 click() {
-    local x=$1 y=$2 w h
+    local x=$1 y=$2 command=${3:-click} w h
     read -r w h < <(as_tester niri msg --json focused-output | sed 's/.*"logical":{[^}]*"width":\([0-9]*\),"height":\([0-9]*\).*/\1 \2/')
     [ "$x" -ge 0 ] || x=$((x + w))
-    ask click $((x * 32767 / w)) $((y * 32767 / h))
+    ask $command $((x * 32767 / w)) $((y * 32767 / h))
 }
 shell_state() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state; }
 shell() { shell_state | grep -q "$1"; }
@@ -641,7 +641,7 @@ END
 )
 
 apps=$(cat <<'END'
-# Файловый менеджер и настройки. Мышь здесь почти не нужна: всё проверяется с клавиатуры.
+# Файловый менеджер и настройки. Сначала с клавиатуры, потом главное мышью.
 greeter_ready
 type_password
 wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
@@ -657,7 +657,6 @@ closed() { ! opened "$1"; }
 titled() { as_tester niri msg windows | grep -q "Title: \"$1\""; }
 close() { as_tester niri msg action close-window; wait_for closed "$1" || bad "$1 не закрывается"; }
 
-# Меню программ находит обе по русскому названию, Win+E открывает файлы сразу.
 ask keys meta_l+e
 wait_for opened ams-files && ok "Win+E открывает файлы" || bad "файлы: $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
 as_tester niri msg action maximize-column
@@ -743,6 +742,23 @@ ask sees 0b1220 1000
 ask keys esc
 close ams-files
 
+# Мышь: двойной щелчок открывает папку, меню правой кнопки относится к строке под ней, а не к выделенной.
+start ams-files
+wait_for opened ams-files
+as_tester niri msg action maximize-column
+sleep 1
+click 300 256 double
+wait_for titled Картинки && ok "двойной щелчок открывает папку" || bad "двойной щелчок: $(as_tester niri msg windows)"
+sleep 0.5
+click 300 172
+click 300 200 rclick
+sleep 1
+ask shot files-rclick
+ask keys esc
+click 42 108
+wait_for titled tester && ok "кнопка «Назад»" || bad "назад: $(as_tester niri msg windows)"
+close ams-files
+
 start ams-files $home/Картинки/wall.png
 wait_for titled Картинки || bad "папка с картинкой не открылась"
 sleep 1
@@ -754,12 +770,27 @@ ask sees 00aa55 5000
 ask keys esc
 close ams-files
 
-start ams-settings
-wait_for opened ams-settings && ok "настройки открываются" || bad "настройки: $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
+# Меню программ, название набрано по-русски.
+ask keys meta_l+d
+sleep 1
+ask keys meta_l+spc
+sleep 0.5
+ask type yfcnhjqrb
+sleep 0.5
+ask shot menu
+ask keys ret
+ask keys meta_l+spc
+wait_for opened ams-settings && ok "настройки открываются из меню программ" || bad "настройки: $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
 as_tester niri msg action maximize-column
 sleep 1
 ask shot settings
 settings=$home/.config/ams/shell.json
+# Смена раскладки не нажимает выделенную кнопку.
+ask keys tab
+ask keys meta_l+spc
+ask keys meta_l+spc
+sleep 1
+ask shot settings-focus
 ask keys ret
 sleep 1.5
 ask keys down
@@ -768,12 +799,34 @@ ask keys ret
 wait_for grep -q '"wallpaper": "/home/tester/Картинки/wall.png"' $settings && ok "обои записаны" || bad "обои: $(cat $settings)"
 sleep 1
 ask shot settings-wallpaper
-ask keys tab
-ask keys tab
+for _ in 1 2 3; do ask keys tab; done
 ask keys down
 wait_for grep -q '"lockAfterMinutes": 15' $settings && grep -q wall.png $settings && ok "время блокировки записано" || bad "блокировка: $(cat $settings)"
 sleep 1
 ask shot settings-lock
+# То же мышью: список, пункт, ещё раз, потом стандартные обои и снова картинка.
+click 146 471
+sleep 1
+ask shot settings-list
+click 120 436
+wait_for grep -q '"lockAfterMinutes": 0' $settings || bad "«Никогда»: $(cat $settings)"
+sleep 0.5
+click 146 471
+sleep 1
+click 120 268
+wait_for grep -q '"lockAfterMinutes": 5' $settings && ok "время блокировки меняется мышью" || bad "блокировка мышью: $(cat $settings)"
+sleep 1
+ask shot settings-mouse
+click 325 322
+wait_for eval '! grep -q wall.png $settings' && ok "стандартные обои возвращаются" || bad "сброс обоев: $(cat $settings)"
+sleep 1
+ask shot settings-reset
+click 140 322
+sleep 1.5
+click 200 229
+sleep 0.5
+click 545 464
+wait_for grep -q wall.png $settings && grep -q '"lockAfterMinutes": 5' $settings && ok "обои выбираются мышью" || bad "обои мышью: $(cat $settings)"
 close ams-settings
 sleep 2
 ask shot settings-desktop

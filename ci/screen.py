@@ -8,6 +8,8 @@
   keys meta_l+spc     сочетание клавиш, имена как в QEMU (qcode)
   type abc            строка в английской раскладке
   click 16000 900     щелчок левой кнопкой, координаты от 0 до 32767 на весь экран
+  double 16000 900    двойной щелчок
+  rclick 16000 900    щелчок правой кнопкой
   shot имя            снимок в out/logs/<имя>.png
   sees ff8b8b 200     на экране не меньше 200 точек этого цвета
   colors 1000         на экране не меньше 1000 разных цветов, то есть картинка, а не ровный фон
@@ -56,13 +58,14 @@ class Qmp:
         self.run("send-key", keys=[{"type": "qcode", "data": n} for n in names], **{"hold-time": 40})
         time.sleep(0.1)
 
-    def click(self, x, y):
+    def click(self, x, y, button="left", times=1):
         def send(*events):
             self.run("input-send-event", events=[{"type": kind, "data": data} for kind, data in events])
-            time.sleep(0.15)
+            time.sleep(0.15 if times == 1 else 0.05)
         send(("abs", {"axis": "x", "value": x}), ("abs", {"axis": "y", "value": y}))
-        send(("btn", {"button": "left", "down": True}))
-        send(("btn", {"button": "left", "down": False}))
+        for _ in range(times):
+            send(("btn", {"button": button, "down": True}))
+            send(("btn", {"button": button, "down": False}))
 
 
 def pixels(source):
@@ -111,6 +114,10 @@ def main():
                     qmp.press(SPECIAL.get(char, char))
             elif command == "click":
                 qmp.click(*map(int, argument.split()))
+            elif command == "double":
+                qmp.click(*map(int, argument.split()), times=2)
+            elif command == "rclick":
+                qmp.click(*map(int, argument.split()), button="right")
             elif command == "shot":
                 screenshot(framebuffer, f"{folder}/{argument}.png")
             elif command == "sees":

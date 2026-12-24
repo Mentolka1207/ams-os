@@ -23,8 +23,8 @@ sealed partial class SettingsWindow : Window
         // Высота по ширине, как у экрана.
         Frame.SizeChanged += (_, e) => { if (e.WidthChanged) Frame.Height = e.NewSize.Width * 9 / 16; };
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
-        // Иначе Tab начинал бы с кнопок заголовка.
-        Opened += (_, _) => ChooseButton.Focus();
+        // Иначе Tab начинал бы с кнопок заголовка. Сама кнопка сразу фокус не берёт: Enter из меню программ нажал бы её.
+        Opened += (_, _) => Page.Focus();
         Reload();
     }
 
@@ -46,8 +46,13 @@ sealed partial class SettingsWindow : Window
                 PreviewText.Text = "";
             Preview.File = File.Exists(wallpaper) ? wallpaper : "";
             // Своё число из файла тоже должно быть в списке, иначе окно показало бы неправду.
-            choices = Minutes.Contains(minutes) ? [.. Minutes] : [.. Minutes.Append(minutes).OrderBy(value => value == 0 ? int.MaxValue : value)];
-            LockBox.ItemsSource = choices.Select(value => value == 0 ? "Никогда" : "Через " + Names.Count(value, "минуту", "минуты", "минут")).ToList();
+            List<int> wanted = Minutes.Contains(minutes) ? [.. Minutes] : [.. Minutes.Append(minutes).OrderBy(value => value == 0 ? int.MaxValue : value)];
+            // Прежний список не трогаем: он может быть раскрыт.
+            if (!wanted.SequenceEqual(choices))
+            {
+                choices = wanted;
+                LockBox.ItemsSource = choices.Select(value => value == 0 ? "Никогда" : "Через " + Names.Count(value, "минуту", "минуты", "минут")).ToList();
+            }
             LockBox.SelectedIndex = choices.IndexOf(minutes);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -136,7 +141,7 @@ sealed partial class SettingsWindow : Window
         PickerList.ItemsSource = null;
         Page.IsVisible = true;
         UpdateLayout();
-        ChooseButton.Focus();
+        Page.Focus();
     }
 
     async void Take()

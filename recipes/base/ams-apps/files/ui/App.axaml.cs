@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 
@@ -13,7 +15,12 @@ sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            // Win+Пробел меняет раскладку, а выделенная кнопка приняла бы его за обычный пробел и нажалась.
+            InputElement.KeyDownEvent.AddClassHandler<InputElement>((_, e) =>
+                e.Handled |= e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Meta), RoutingStrategies.Tunnel);
             desktop.MainWindow = Program.Create();
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }
