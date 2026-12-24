@@ -603,7 +603,6 @@ wait_for paired true && ok "устройство сопряжено" || bad "с�
 wait_for shell '"bluetoothQuestion":null' || bad "вопрос остался: $(shell_state)"
 sleep 6
 ask shot flyout-bluetooth-paired
-echo "состояние: $(shell_state)"
 
 systemctl restart bluetooth
 wait_for shell '"bluetoothDevices":\["Наушники"' && ok "перезапуск bluetoothd панель пережила" || bad "после перезапуска: $(shell_state)"
