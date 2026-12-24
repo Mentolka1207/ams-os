@@ -7,7 +7,7 @@ export LC_ALL=C.UTF-8
 repo=/usr/share/ams/repo
 target=/run/ams-target
 min_gib=8
-packages=(alsa-utils ams-gpu ams-keyring ams-release ams-shell bash bluez btrfs-progs bzip2 ca-certificates
+packages=(alsa-utils ams-gpu ams-keyring ams-release ams-shell ams-update bash bluez btrfs-progs bzip2 ca-certificates
     coreutils curl dbus-broker diffutils dosfstools file findutils gawk gcc-libs grep gzip htop
     iana-etc iproute2 iputils iwd kbd kmod less linux linux-firmware nano niri openssh pacman patch
     pciutils pipewire procps-ng psmisc sed shadow sof-firmware sudo systemd tar tree tzdata

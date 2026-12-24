@@ -44,6 +44,8 @@ enum Cmd {
     },
     /// Подписать пакеты и обновить базу репозитория pacman.
     Repo,
+    /// Показать исходники пакетов системы: пакет, лицензия, файл. Чего нет в кэше, скачивается.
+    Sources,
 }
 
 fn find_root() -> Result<PathBuf> {
@@ -103,6 +105,20 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Repo => builder::update_repo(&env, &recipes)?,
+        Cmd::Sources => {
+            for r in recipes.iter().filter(|r| !r.package.bootstrap) {
+                for s in &r.sources {
+                    let file = source::fetch(s, &env.root.join("out/cache"))?;
+                    println!(
+                        "{}-{}\t{}\t{}",
+                        r.package.name,
+                        r.full_version(),
+                        r.package.license.join(", "),
+                        file.display()
+                    );
+                }
+            }
+        }
     }
     Ok(())
 }

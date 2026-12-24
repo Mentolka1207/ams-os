@@ -2,9 +2,10 @@
 c5e4f65f623f392468f59f68db1ae59d7badd71b1ae650b2340a7cd900c63544  alsa-ucm-conf-1.2.16.1-1-any.pkg.tar.zst
 292a47868a10c3e3dc78d551788961a86ec095e501526d990713ea4f8c2f2da1  alsa-utils-1.2.16-1-x86_64.pkg.tar.zst
 0615d234735f63d23968f642acba6ae34ba6b5a21fabb2cb0e51ddee81173914  ams-gpu-0.7-2-any.pkg.tar.zst
-7251333dc515f963b5548cdada14e50533be5a0d9ec21c010987acece628c0b3  ams-installer-0.5-6-any.pkg.tar.zst
-1e1b8d5873e8a31ecc66dc4d04f9b42cd8f75f3fdfeff5a8a8875efdc26e6cae  ams-release-0.1-2-any.pkg.tar.zst
-805e3d1c7c76f66cb00ac084ebd3c13fff01737c6f1e93ddaa0ca093b3a91ab5  ams-shell-0.1-2-x86_64.pkg.tar.zst
+bcf10f1a8647db26c7a252ca9b2bc93ec8010950d46bfc27b8fc26092f449bc7  ams-installer-0.5-7-any.pkg.tar.zst
+5a775a345a00cb0128f7c5940c1c4faffd296df75b73710efa0b4f86b99582ae  ams-release-0.11-1-any.pkg.tar.zst
+1bdc77cab45d95d7e9670d0c556c139bec9cc1c901a9c92f57d4c3a35260a397  ams-shell-0.11-1-x86_64.pkg.tar.zst
+d7e1e28154254f2495424ecf2c7a5768e50fa2d035c8f02746c3d9390c3b3d89  ams-update-1-1-any.pkg.tar.zst
 9f27463c0646bf2bf9681ba38367acb859292a52ef94263e4583bbc9842749cf  bash-5.3-1-x86_64.pkg.tar.zst
 9cef93a86f542d4f81c87e8b63af14559c532918129fe792dad2e23c6e6e03da  bluez-5.88-1-x86_64.pkg.tar.zst
 f32bad2fa5d027b82ee1e63c9274c915ca1e81b102a04d40df15f6009a6eeddd  btrfs-progs-7.3-1-x86_64.pkg.tar.zst

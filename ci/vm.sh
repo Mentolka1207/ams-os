@@ -546,7 +546,7 @@ for disk in /sys/block/sd*; do scsi_driver "${disk##*/}"; done | grep -qx mptsas
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть не поднялась"
 card=$(sed -n '2s/\t.*//p' /proc/net/route)
 [ "$(basename "$(readlink -f "/sys/class/net/$card/device/driver")")" = vmxnet3 ] \
-    && curl -sSf -o /dev/null "$(sed -n 's/^Server = //p' /etc/pacman.d/vm.conf)/ams.db" \
+    && curl -sSf -o /dev/null "$(sed -n 's/^Server = //p' /etc/pacman.d/ams-repo.conf)/ams.db" \
     && ok "данные идут через vmxnet3" || bad "vmxnet3, интерфейс $card"
 for _ in {1..30}; do [ -e /dev/snd/pcmC0D0p ] && break; sleep 1; done
 grep -q HDA-Intel /proc/asound/cards && [ -e /dev/snd/pcmC0D0p ] && ok "звуковая карта HDA" || bad "звук: $(cat /proc/asound/cards)"

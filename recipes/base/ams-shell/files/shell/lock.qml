@@ -8,6 +8,9 @@ import qs.login
 
 // Блокировка по протоколу ext-session-lock: пока она не снята, niri не показывает окна и не отдаёт им ввод.
 ShellRoot {
+    // Обновление меняет файлы по одному, перечитывать их на ходу нельзя.
+    Component.onCompleted: Quickshell.watchFiles = false
+
     id: root
     property string error
     property string pending

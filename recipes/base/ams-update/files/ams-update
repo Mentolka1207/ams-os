@@ -1,0 +1,159 @@
+#!/usr/bin/bash
+# Обновление AMS без переустановки.
+#   ams-update            поставить новые версии пакетов
+#   ams-update rollback   вернуть систему, какой она была до последнего обновления
+#
+# Перед обновлением корень (@) копируется снимком Btrfs в @previous, а его ядро в отдельную строку меню загрузки.
+# Поэтому вернуться можно, даже если новая система не загружается. /home лежит в @home и не меняется никогда.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+top=/run/ams-update
+esp=/efi
+entry=$esp/loader/entries/ams-previous.conf
+here=$(findmnt -no FSROOT /)
+
+die() { printf '\nОшибка: %s\n' "$*" >&2; exit 1; }
+step() { printf '\n== %s\n' "$*"; }
+confirm() {
+    local reply
+    read -rp "$1 [y/n] " reply || die "ввод закрыт"
+    case ${reply,,} in y | yes | д | да) ;; *) echo "Отменено, ничего не изменено."; exit 0 ;; esac
+}
+
+# Весь диск целиком, со всеми подтомами.
+mount_top() {
+    mkdir -p "$top"
+    mount -o subvolid=5 "$(findmnt -nvo SOURCE /)" "$top"
+    trap 'umount -R "$top"' EXIT
+}
+drop() { [ ! -e "$top/$1" ] || btrfs --quiet subvolume delete --recursive "$top/$1"; }
+
+save_previous() {
+    local cmdline kernels
+    cmdline=$(< /etc/kernel/cmdline)
+    [[ $cmdline = *subvol=@\ * ]] || die "в /etc/kernel/cmdline нет подтома @"
+    mount_top
+    rm -f "$entry"
+    drop @previous
+    drop @failed
+    btrfs --quiet subvolume snapshot "$top/@" "$top/@previous"
+    # Загруженные пакеты в снимке не нужны, они только занимали бы место.
+    rm -rf "$top"/@previous/var/cache/pacman/pkg/*
+    sed -i 's/\bsubvol=@ /subvol=@previous /' "$top/@previous/etc/fstab"
+    kernels=("$top"/@previous/usr/lib/modules/*/vmlinuz)
+    install -Dm644 "${kernels[-1]}" "$esp/ams-previous/linux"
+    # Латиницей: шрифт прошивки не обязан знать кириллицу. sort-key держит строку ниже обычной.
+    cat > "$entry.new" <<END
+title AMS before update $(date '+%F %H:%M')
+sort-key zz-ams-previous
+linux /ams-previous/linux
+options ${cmdline/subvol=@ /subvol=@previous }
+END
+    mv "$entry.new" "$entry"
+    sync -f "$esp"
+    umount "$top"
+    trap - EXIT
+}
+
+update() {
+    local list conflicts version saved=
+    case $here in
+        /@previous) die "сейчас загружена система до обновления. Оставить её насовсем: sudo ams-update rollback, вернуться к новой: перезагрузись" ;;
+        /@failed) die "откат уже сделан, сначала перезагрузи компьютер" ;;
+    esac
+    step "Проверяю обновления"
+    pacman -Sy || die "список пакетов не загрузился. Проверь сеть и попробуй ещё раз"
+    list=$(pacman -Qu) || true
+    [ -n "$list" ] || { echo "Обновлений нет."; return; }
+    printf '\nНовые версии:\n%s\n\n' "$list"
+    confirm "Обновить?"
+
+    step "Загружаю пакеты"
+    pacman -Suw --noconfirm || die "пакеты не загрузились, система не изменена"
+
+    if [ "$here" = /@ ] && [ -d "$esp/loader/entries" ]; then
+        step "Сохраняю нынешнюю систему"
+        save_previous
+        saved=1
+    else
+        echo "Диск размечен не так, как это делает ams-install, поэтому отката не будет."
+        confirm "Всё равно обновить?"
+    fi
+
+    step "Обновляю"
+    pacman -Su --noconfirm ||
+        die "обновление не закончено.${saved:+ Вернуть прежнюю систему: sudo ams-update rollback}"
+    rm -rf /var/cache/pacman/pkg/*
+    # Панель сразу становится новой. Оболочка 0.10 к тому же показывала ошибку, пока менялись её файлы.
+    loginctl list-users --no-legend | while read -r _ user _; do
+        systemctl --user --machine="$user@" try-restart ams-shell || true
+    done
+    if [ -n "$saved" ]; then
+        # Строка меню загрузки получает новое название системы, даже если ядро прежнее.
+        for version in /usr/lib/modules/*/vmlinuz; do
+            version=$(basename "$(dirname "$version")")
+            kernel-install add "$version" "/usr/lib/modules/$version/vmlinuz"
+        done
+    fi
+    sync
+
+    conflicts=$(find /etc -name '*.pacnew')
+    [ -z "$conflicts" ] || printf '\nЭти настройки ты менял, поэтому они остались твоими. Новые варианты лежат рядом:\n%s\n' "$conflicts"
+    # shellcheck disable=SC1091
+    printf '\nГотово: %s. Перезагрузи компьютер, чтобы всё новое заработало.\n' "$(. /etc/os-release; echo "$PRETTY_NAME")"
+    [ -z "$saved" ] || echo "Если что-то сломалось: sudo ams-update rollback. Если AMS не загружается, выбери в меню загрузки AMS before update."
+}
+
+rollback() {
+    local root=$top/@ kernel version
+    case $here in
+        /@ | /@previous) ;;
+        /@failed) die "откат уже сделан, перезагрузи компьютер" ;;
+        *) die "диск размечен не так, как это делает ams-install, откатывать нечего" ;;
+    esac
+    mount_top
+    [ -d "$top/@previous" ] && [ -e "$entry" ] || die "сохранённой системы нет, она появляется при обновлении"
+    cat <<END
+Система вернётся к состоянию до обновления: $(sed -n 's/^title AMS before update //p' "$entry").
+Программы и настройки в /etc станут прежними, сохранённые с тех пор пароли Wi-Fi пропадут. Файлы в /home не изменятся.
+END
+    confirm "Вернуть?"
+
+    step "Возвращаю прежнюю систему"
+    drop @new
+    btrfs --quiet subvolume snapshot "$top/@previous" "$top/@new"
+    sed -i 's/\bsubvol=@previous /subvol=@ /' "$top/@new/etc/fstab"
+    # Корень можно переименовать, даже пока с него работает система. @ нет, если прошлый откат прервали.
+    if [ -e "$root" ]; then
+        drop @failed
+        mv "$root" "$top/@failed"
+    fi
+    mv "$top/@new" "$root"
+
+    mount --bind "$esp" "$root/efi"
+    for dir in dev proc sys; do mount --rbind --make-rslave "/$dir" "$root/$dir"; done
+    inside() { chroot "$root" /usr/bin/env PATH=/usr/bin "$@"; }
+    for kernel in "$root"/usr/lib/modules/*/vmlinuz; do
+        version=$(basename "$(dirname "$kernel")")
+        inside kernel-install add "$version" "/usr/lib/modules/$version/vmlinuz"
+    done
+    for kernel in "$top"/@failed/usr/lib/modules/*/vmlinuz; do
+        version=$(basename "$(dirname "$kernel")")
+        [ -e "$root/usr/lib/modules/$version/vmlinuz" ] || inside kernel-install remove "$version"
+    done
+    sync
+    printf '\nГотово. Перезагрузи компьютер.\n'
+}
+
+main() {
+    case ${1:-} in
+        '' | rollback) ;;
+        *) echo "Обновить систему: sudo ams-update. Вернуть прежнюю: sudo ams-update rollback" >&2; exit 2 ;;
+    esac
+    [ "$(id -u)" = 0 ] || die "нужны права root: sudo ams-update $*"
+    exec 9> /run/ams-update.lock
+    flock --nonblock 9 || die "ams-update уже работает"
+    "${1:-update}"
+}
+main "$@"; exit

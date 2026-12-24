@@ -52,7 +52,7 @@ fn fetch_git(source: &Git, file: &str, cache: &Path) -> Result<PathBuf> {
 
     let object = format!("{}^{{commit}}", source.commit);
     if !repo.is_dir() || git(&["cat-file", "-e", &object]).is_err() {
-        println!("загрузка {} {}", source.git, source.tag);
+        eprintln!("загрузка {} {}", source.git, source.tag);
         fs::create_dir_all(&dir)?;
         git(&["init", "--quiet", "--bare"])?;
         let tag = format!("refs/tags/{}", source.tag);
@@ -85,7 +85,7 @@ fn fetch_archive(source: &Archive, file: &str, cache: &Path) -> Result<PathBuf> 
 
     fs::create_dir_all(&dir)?;
     let partial = dir.join("partial");
-    println!("загрузка {}", source.url);
+    eprintln!("загрузка {}", source.url);
     let status = Command::new("curl")
         .args(["--fail", "--location", "--silent", "--show-error"])
         .args([

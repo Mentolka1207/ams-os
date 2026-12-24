@@ -44,7 +44,10 @@ ShellRoot {
         printErrors: false
     }
 
-    Component.onCompleted: selected = Math.max(0, users.findIndex(u => u.login === last.text().trim()))
+    Component.onCompleted: {
+        selected = Math.max(0, users.findIndex(u => u.login === last.text().trim()));
+        Quickshell.watchFiles = false;
+    }
 
     // По этому файлу /usr/lib/ams-shell/greeter узнаёт, что графика работает.
     FileView {
@@ -100,6 +103,7 @@ ShellRoot {
 
             Backdrop {
                 anchors.fill: parent
+                file: Settings.wallpaper
             }
 
             // Кадр считается показанным, только когда его нарисовала видеокарта.

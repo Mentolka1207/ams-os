@@ -1,0 +1,20 @@
+[package]
+name = "ams-update"
+version = "1"
+release = 1
+description = "Обновление AMS из репозитория и откат неудачного обновления"
+url = "https://github.com/Mentolka1207/ams-os"
+license = ["MIT"]
+arch = "any"
+depends = [
+    "ams-keyring", "bash", "btrfs-progs", "ca-certificates", "coreutils", "findutils", "pacman", "sed", "systemd", "util-linux",
+]
+backup = ["etc/pacman.d/ams-repo.conf"]
+
+[build]
+script = '''
+install -Dm755 "$filesdir/ams-update" "$pkgdir/usr/bin/ams-update"
+install -Dm644 "$filesdir/ams-repo.conf" "$pkgdir/etc/pacman.d/ams-repo.conf"
+install -Dm755 -t "$pkgdir/usr/lib/ams" "$filesdir"/{keep-wallpaper,refresh-system}
+install -Dm644 -t "$pkgdir/usr/share/libalpm/hooks" "$filesdir"/{10-keep-wallpaper,80-refresh-system}.hook
+'''

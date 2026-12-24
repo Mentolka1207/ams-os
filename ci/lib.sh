@@ -23,7 +23,8 @@ serve_repo() {
     port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
     python3 -m http.server --bind 127.0.0.1 --directory "$repo" "$port" > "$tmp/http.log" 2>&1 &
     server=$!
-    tmpfiles="f /etc/pacman.d/vm.conf 0644 root root - [ams]\\nServer = http://10.0.2.2:$port\\n"
+    # Вместо адреса на GitHub, который ставит ams-update.
+    tmpfiles="f+ /etc/pacman.d/ams-repo.conf 0644 root root - [ams]\\nServer = http://10.0.2.2:$port\\n"
 }
 
 args=(-machine q35 -smp 2 -nographic -no-reboot

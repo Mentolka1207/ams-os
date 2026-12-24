@@ -7,6 +7,9 @@ import qs.common
 import qs.panel
 
 ShellRoot {
+    // Обновление меняет файлы по одному, перечитывать их на ходу нельзя.
+    Component.onCompleted: Quickshell.watchFiles = false
+
     Variants {
         model: Quickshell.screens
 

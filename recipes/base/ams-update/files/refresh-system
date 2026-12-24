@@ -1,0 +1,12 @@
+#!/usr/bin/bash
+# Вызывает хук pacman. То же самое один раз делает ams-install, здесь это повторяется после обновлений.
+set -u
+# При установке и сборке образа systemd ещё не работает.
+[ -d /run/systemd/system ] || exit 0
+systemd-sysusers
+systemctl daemon-reload
+systemd-tmpfiles --create
+systemd-hwdb --usr update
+journalctl --quiet --update-catalog
+# Ошибка одной базы не повод называть неудачным всё обновление, её сообщение уже на экране.
+exit 0

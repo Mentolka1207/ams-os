@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Вызывает хук pacman перед тем, как из ams-shell исчезнет картинка с обоями.
+# Копия принадлежит этому компьютеру, а не пакету. /etc/ams/shell.json показывает её всем, и экрану входа тоже.
+set -eu
+umask 022
+old=/usr/share/ams-shell/wallpaper.jpg
+[ -e "$old" ] || exit 0
+install -Dm644 "$old" /var/lib/ams/wallpaper.jpg
+[ ! -e /etc/ams/shell.json ] || exit 0
+mkdir -p /etc/ams
+echo '{ "wallpaper": "/var/lib/ams/wallpaper.jpg" }' > /etc/ams/shell.json

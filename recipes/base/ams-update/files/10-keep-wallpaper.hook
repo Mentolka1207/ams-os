@@ -1,0 +1,11 @@
+# До 0.10 включительно обои лежали картинкой в пакете ams-shell. Обновление её удаляет.
+[Trigger]
+Type = Path
+Operation = Remove
+Target = usr/share/ams-shell/wallpaper.jpg
+
+[Action]
+Description = Сохраняю твои обои...
+When = PreTransaction
+Exec = /usr/lib/ams/keep-wallpaper
+AbortOnFail

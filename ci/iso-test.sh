@@ -2,7 +2,8 @@
 # Проверка установочного образа в QEMU, как на ноутбуке с одной флешкой:
 # 1. ISO записан на USB-флешку, рядом внутренний NVMe с Windows. AMS ставится на ту же флешку.
 # 2. Диск Windows не изменился ни на байт, флешка загружается, система работает.
-# 3. Тот же ISO грузится и с виртуального привода.
+# 3. Установленная система обновляется, прежняя загружается из меню, откат её возвращает.
+# 4. Тот же ISO грузится и с виртуального привода.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 iso=out/iso/ams.iso
@@ -116,6 +117,63 @@ END
 run_test iso-installed "$test_head$installed" -m 2048 "${usb[@]}" \
     -rtc "base=$(TZ=Europe/Berlin date +%Y-%m-%dT%H:%M:%S)" \
     -smbios "$(printf '%s\n' "$tmpfiles" | credential tmpfiles.extra)"
+
+# Обновление и откат. Пакеты в репозитории те же, поэтому установленные выдаём за старые: правим их версию
+# в базе pacman. Между запусками прошивка помнит выбор строки в меню загрузки, vars.fd остаётся прежним.
+boot_installed() { run_test "$1" "$test_head$2" -m 2048 "${usb[@]}" -smbios "$(printf '%s\n' "$tmpfiles" | credential tmpfiles.extra)"; }
+
+echo "Обновление"
+boot_installed iso-update "$(cat <<'END'
+older() {
+    local dir
+    dir=$(echo /var/lib/pacman/local/$1-[0-9]*)
+    sed -i '/^%VERSION%$/{n;s/.*/0-1/}' "$dir/desc"
+    mv "$dir" "/var/lib/pacman/local/$1-0-1"
+}
+/usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
+ams-update < /dev/null | grep -q "Обновлений нет" && ok "обновлять нечего" || bad "лишние обновления: $(pacman -Qu)"
+ams-update rollback < /dev/null && bad "откат без сохранённой системы" || ok "без обновления откатывать нечего"
+older less
+older linux
+echo n | ams-update | grep -q "ничего не изменено" && [ ! -e /efi/ams-previous ] && ok "от обновления можно отказаться" || bad "отказ"
+echo сеть > /home/maxim/file
+echo старое > /etc/ams-test
+echo y | ams-update && [ -z "$(pacman -Qu)" ] && pacman -Qk less linux && [ "$(pacman -Q less)" != "less 0-1" ] && ok "ams-update обновил пакеты и ядро" || bad "ams-update"
+echo новое > /etc/ams-test
+echo новое > /home/maxim/file
+bootctl --json=short list | grep -q '"id":"ams-previous.conf"' && ok "прежняя система есть в меню загрузки" || bad "меню загрузки"
+bootctl set-oneshot ams-previous.conf || bad "bootctl set-oneshot"
+finish
+END
+)"
+
+echo "Прежняя система из меню загрузки и откат"
+boot_installed iso-previous "$(cat <<'END'
+[ "$(findmnt -no FSROOT /)" = /@previous ] && [ "$(findmnt -no FSROOT /home)" = /@home ] && ok "загрузилась прежняя система" || bad "корень $(findmnt -no FSROOT /)"
+[ "$(cat /etc/ams-test)" = старое ] && [ "$(pacman -Q less)" = "less 0-1" ] && ok "программы и настройки прежние" || bad "$(cat /etc/ams-test) $(pacman -Q less)"
+echo y | ams-update && bad "обновилась прежняя система" || ok "прежнюю систему обновлять нельзя"
+check_units
+echo y | ams-update rollback && ok "откат" || bad "откат"
+finish
+END
+)"
+
+echo "После отката"
+boot_installed iso-rollback "$(cat <<'END'
+[ "$(findmnt -no FSROOT /)" = /@ ] && ok "по умолчанию грузится обычная система" || bad "корень $(findmnt -no FSROOT /)"
+[ "$(cat /etc/ams-test)" = старое ] && [ "$(pacman -Q less)" = "less 0-1" ] && ok "программы и настройки прежние" || bad "$(cat /etc/ams-test) $(pacman -Q less)"
+[ "$(cat /home/maxim/file)" = новое ] && ok "файлы в /home не тронуты" || bad "/home: $(cat /home/maxim/file)"
+grep -q 'subvol=@ ' /etc/fstab && ! grep -q previous /etc/fstab /etc/kernel/cmdline /proc/cmdline && ok "следов отката в настройках нет" || bad "$(cat /etc/fstab)"
+/usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
+echo y | ams-update && [ -z "$(pacman -Qu)" ] && ok "после отката обновление ставится снова" || bad "повторное обновление"
+# Откат без перезагрузки в прежнюю систему.
+echo y | ams-update rollback && [ "$(findmnt -no FSROOT /)" = /@failed ] && ok "откат из работающей системы" || bad "откат из работающей системы"
+echo y | ams-update && bad "обновление до перезагрузки" || ok "после отката нужна перезагрузка"
+check_units
+finish
+END
+)"
+boot_installed iso-rollback-live '[ "$(findmnt -no FSROOT /)" = /@ ] && [ "$(pacman -Q less)" = "less 0-1" ] && ok "откат действует после перезагрузки" || bad "корень $(findmnt -no FSROOT /)"; check_units; finish'
 
 echo "Загрузка ISO с виртуального привода"
 cp "$ovmf_vars" "$tmp/vars.fd"
