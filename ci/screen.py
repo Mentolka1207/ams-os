@@ -7,6 +7,7 @@
 
   keys meta_l+spc     сочетание клавиш, имена как в QEMU (qcode)
   type abc            строка в английской раскладке
+  click 16000 900     щелчок левой кнопкой, координаты от 0 до 32767 на весь экран
   shot имя            снимок в out/logs/<имя>.png
   sees ff8b8b 200     на экране не меньше 200 точек этого цвета
   colors 1000         на экране не меньше 1000 разных цветов, то есть картинка, а не ровный фон
@@ -55,6 +56,14 @@ class Qmp:
         self.run("send-key", keys=[{"type": "qcode", "data": n} for n in names], **{"hold-time": 40})
         time.sleep(0.1)
 
+    def click(self, x, y):
+        def send(*events):
+            self.run("input-send-event", events=[{"type": kind, "data": data} for kind, data in events])
+            time.sleep(0.15)
+        send(("abs", {"axis": "x", "value": x}), ("abs", {"axis": "y", "value": y}))
+        send(("btn", {"button": "left", "down": True}))
+        send(("btn", {"button": "left", "down": False}))
+
 
 def pixels(source):
     """Xvfb держит экран в файле формата XWD: заголовок, палитра, точки BGRX."""
@@ -100,6 +109,8 @@ def main():
             elif command == "type":
                 for char in argument:
                     qmp.press(SPECIAL.get(char, char))
+            elif command == "click":
+                qmp.click(*map(int, argument.split()))
             elif command == "shot":
                 screenshot(framebuffer, f"{folder}/{argument}.png")
             elif command == "sees":

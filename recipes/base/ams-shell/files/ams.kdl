@@ -14,5 +14,5 @@ layout {
 }
 
 binds {
-    Mod+Alt+L hotkey-overlay-title="Заблокировать экран" { spawn "loginctl" "lock-session"; }
+    Mod+Alt+L hotkey-overlay-title="Заблокировать экран" { spawn "systemctl" "--user" "--no-block" "start" "ams-lock.service"; }
 }

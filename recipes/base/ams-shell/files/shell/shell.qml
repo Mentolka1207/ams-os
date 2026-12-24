@@ -54,9 +54,14 @@ ShellRoot {
     }
 
     // Проигрыватели могут запретить блокировку, пока идёт видео: respectInhibitors включён по умолчанию.
-    IdleMonitor {
-        enabled: Settings.lockAfterMinutes > 0
-        timeout: Settings.lockAfterMinutes * 60
-        onIsIdleChanged: if (isIdle) Quickshell.execDetached(["loginctl", "lock-session"])
+    // На каждое значение свой монитор: Quickshell 0.3.2 после смены timeout может следить за удалённым счётчиком.
+    Variants {
+        model: [Settings.lockAfterMinutes].filter(minutes => minutes > 0)
+
+        IdleMonitor {
+            required property int modelData
+            timeout: modelData * 60
+            onIsIdleChanged: if (isIdle) Quickshell.execDetached(["systemctl", "--user", "--no-block", "start", "ams-lock.service"])
+        }
     }
 }

@@ -158,11 +158,23 @@ as() {
 as_tester() { as tester "$@"; }
 layer() { as "$1" niri msg layers | grep -q "Namespace: \"$2\""; }
 no_layer() { ! layer "$@"; }
+# Щелчок мышью в точку экрана. Отрицательный x считается от правого края.
+click() {
+    local x=$1 y=$2 w h
+    read -r w h < <(as_tester niri msg --json focused-output | sed 's/.*"logical":{[^}]*"width":\([0-9]*\),"height":\([0-9]*\).*/\1 \2/')
+    [ "$x" -ge 0 ] || x=$((x + w))
+    ask click $((x * 32767 / w)) $((y * 32767 / h))
+}
 shell() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state | grep -q "$1"; }
 session() { loginctl show-user tester --property=Display --value 2> /dev/null; }
 session_has() { loginctl show-session "$(session)" | grep -qx "$1"; }
 type_password() { ask type ams; ask keys meta_l+spc; ask type gfhjkm; ask keys meta_l+spc; ask keys ret; }
 unlocked() { session_has LockedHint=no && ! as_tester systemctl --user is-active --quiet ams-lock; }
+lock_log() {
+    systemctl --machine=tester@ --user --no-pager show ams-lock ams-lockd -p Id,ActiveState,SubState,MainPID,Result
+    loginctl list-sessions --no-legend
+    journalctl --no-pager -b -o short-precise --since -70s | grep -vE 'kernel|mod.rt|pam_unix|su\[' | tail -n 60
+}
 lock_pid() { as_tester systemctl --user show ams-lock --property=MainPID --value; }
 
 [ -e /dev/dri/renderD128 ] && ok "видеокарта с ускорением" || bad "нет /dev/dri/renderD128"
@@ -180,7 +192,7 @@ ask shot greeter-error
 ask sees ff8b8b 200
 type_password
 wait_for as_tester niri msg version && ok "вход по паролю, niri отвечает: $(as_tester niri msg version | tr -s '\n' ' ')" \
-    || { bad "сеанс не начался"; journalctl --no-pager -b -n 40 SYSLOG_IDENTIFIER=ams-greeter + _SYSTEMD_UNIT=greetd.service; as_tester journalctl --user --no-pager -b -n 60; }
+    || { bad "сеанс не начался"; journalctl --no-pager -b -n 40 SYSLOG_IDENTIFIER=ams-greeter + _SYSTEMD_UNIT=greetd.service; journalctl --no-pager -b _UID=$(id -u tester) -n 60; }
 session_has Seat=seat0 && session_has Type=wayland && ok "сеанс Wayland на seat0" || bad "сеанс $(loginctl show-session "$(session)")"
 no_greeter() { ! pgrep -u greeter > /dev/null; }
 wait_for no_greeter && ok "экран входа завершился" || bad "процессы greeter: $(pgrep -a -u greeter)"
@@ -190,7 +202,7 @@ as_tester niri validate -c /etc/niri/config.kdl 2>&1 | grep -q "config is valid"
 niri validate -c /etc/greetd/niri.kdl 2>&1 | grep -q "config is valid" && ok "настройки экрана входа верны" || bad "настройки экрана входа"
 [ "$(as_tester fc-match monospace:lang=ru family)" = "DejaVu Sans Mono" ] && ok "шрифт с кириллицей" || bad "шрифт: $(as_tester fc-match monospace)"
 wait_for layer tester ams-panel && wait_for layer tester ams-wallpaper && ok "панель и обои" \
-    || bad "слои: $(as_tester niri msg layers) $(as_tester journalctl --user --no-pager -b -u ams-shell -n 40)"
+    || bad "слои: $(as_tester niri msg layers) $(journalctl --no-pager -b -n 40 _SYSTEMD_USER_UNIT=ams-shell.service)"
 wait_for shell '"layout":"EN"' && ok "панель знает раскладку" || bad "панель: $(shell .; as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state)"
 wait_for shell '"network":"ethernet"' && ok "панель видит сеть" || bad "сеть на панели"
 sleep 1
@@ -224,6 +236,18 @@ for name in network audio; do
     wait_for no_layer tester ams-flyout && ok "окно $name закрывается по Esc" || bad "окно $name не закрылось"
 done
 
+click -35 18
+wait_for layer tester ams-flyout && ok "щелчок по звуку открывает окно" || bad "щелчок по звуку"
+sleep 1
+click -130 102
+wait_for shell '"volume":7' && ok "ползунок меняет громкость" || bad "ползунок: $(as_tester wpctl get-volume @DEFAULT_AUDIO_SINK@)"
+click 100 300
+wait_for no_layer tester ams-flyout && ok "щелчок мимо закрывает окно" || bad "щелчок мимо окна"
+click -101 18
+wait_for layer tester ams-flyout && ok "щелчок по сети открывает окно" || bad "щелчок по сети"
+ask keys esc
+wait_for no_layer tester ams-flyout || bad "окно сети не закрылось"
+
 notify() {
     as_tester busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications \
         Notify susssasa{sv}i "Проверка" 0 "" "$1" "$2" 4 default "Открыть" ok "Хорошо" "${@:4}" "$3"
@@ -239,12 +263,19 @@ wait_for window foot && ok "окно терминала foot" || bad "нет о�
 sleep 1
 ask shot desktop
 wait_for no_layer tester ams-notifications && ok "уведомление закрылось само" || bad "уведомление осталось"
+for button in "-316 150" "-28 64"; do
+    notify "Сборка закончена" "Все пакеты на месте. <b>Разметка</b> остаётся текстом." 60000 0 > /dev/null
+    wait_for layer tester ams-notifications
+    sleep 1
+    click $button
+    wait_for no_layer tester ams-notifications && ok "щелчок $button закрывает уведомление" || bad "щелчок $button по уведомлению"
+done
 ask keys meta_l+d
 wait_for layer tester launcher && ok "меню fuzzel" || bad "нет меню fuzzel: $(as_tester niri msg layers)"
 ask keys esc
 
 ask keys meta_l+alt+l
-wait_for session_has LockedHint=yes && ok "Win+Alt+L блокирует экран" || bad "блокировка: $(as_tester journalctl --user --no-pager -b -u ams-lock -u ams-lockd -n 40)"
+wait_for session_has LockedHint=yes && ok "Win+Alt+L блокирует экран" || bad "блокировка: $(lock_log)"
 sleep 1
 ask shot lock
 ask colors 1000
@@ -255,21 +286,36 @@ session_has LockedHint=yes && ok "неверный пароль не снима�
 ask shot lock-error
 ask sees ff8b8b 200
 old=$(lock_pid)
-kill -KILL "$old"
+[ "$old" != 0 ] && kill -KILL "$old"
 new_lock() { local pid; pid=$(lock_pid); [ "$pid" != 0 ] && [ "$pid" != "$old" ] && session_has LockedHint=yes; }
 wait_for new_lock && ok "после падения блокировка вернулась" || bad "после падения блокировки нет"
 sleep 1
 ask shot lock-restarted
 type_password
-wait_for unlocked && ok "верный пароль снимает блокировку" || bad "блокировка не снялась: $(as_tester journalctl --user --no-pager -b -u ams-lock -n 40)"
-/usr/lib/ams-shell/lock-before-sleep && session_has LockedHint=yes && ok "перед сном экран закрывается" || bad "блокировка перед сном"
+wait_for unlocked && ok "верный пароль снимает блокировку" || bad "блокировка не снялась: $(journalctl --no-pager -b -n 40 _SYSTEMD_USER_UNIT=ams-lock.service)"
+systemctl start ams-lock-sleep.service && session_has LockedHint=yes && ok "перед сном экран закрывается" || bad "блокировка перед сном: $(lock_log)"
 [ "$(systemctl is-enabled ams-lock-sleep)" = enabled ] || bad "ams-lock-sleep выключена"
 sleep 1
 type_password
 wait_for unlocked && ok "после сна пароль подходит" || bad "после сна блокировка не снялась"
 
+# Блокировка без действий. Минута здесь длится 3 секунды, остальное как у пользователя, который задал своё время.
+sed -i 's/modelData \* 60/modelData * 3/' /usr/share/ams-shell/shell.qml
+as_tester systemctl --user restart ams-shell
+wait_for layer tester ams-panel
+for minutes in 1 2; do
+    echo "{ \"lockAfterMinutes\": $minutes }" > /home/tester/.config/ams/shell.json
+    sleep $((minutes * 3 + 3))
+    session_has LockedHint=yes && ok "сам блокируется, время $minutes" || bad "сам не блокируется, время $minutes"
+    type_password
+    wait_for unlocked || bad "после простоя блокировка не снялась"
+done
+echo '{ "lockAfterMinutes": 0 }' > /home/tester/.config/ams/shell.json
+sleep 8
+session_has LockedHint=no && ok "0 отключает блокировку без действий" || bad "0 не отключает блокировку"
+
 failed=$(as_tester systemctl --user --failed --no-legend --plain --no-pager)
-[ -z "$failed" ] && ok "в сеансе упавших служб нет" || { bad "$failed"; as_tester journalctl --user --no-pager -b -n 40; }
+[ -z "$failed" ] && ok "в сеансе упавших служб нет" || { bad "$failed"; journalctl --no-pager -b _UID=$(id -u tester) -n 40; }
 complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader' | grep -v 'нет.jpg' | sort -u | head -n 20)
 [ -z "$complaints" ] && ok "оболочка работает без ошибок QML" || bad "ошибки QML: $complaints"
 rm -f /run/user/$greeter_uid/ams-greeter-ready
