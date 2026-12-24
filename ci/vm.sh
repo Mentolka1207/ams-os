@@ -532,7 +532,7 @@ wait_for shell '"backlight":32' && ok "чужое изменение яркос�
 toggle backlight
 click -130 102
 wait_for shell '"backlight":7' && [ "$(raw)" -gt 650 ] && ok "ползунок меняет яркость" || bad "ползунок: $(raw) $(shell_state)"
-click -291 102
+click -303 102
 wait_for shell '"backlight":1,' && raw_is 9 && ok "до полной темноты не доходит" || bad "наименьшая яркость: $(raw)"
 click -130 102
 ask shot flyout-backlight
@@ -572,6 +572,7 @@ echo on > /sys/module/test_power/parameters/ac_online
 battery capacity 80
 battery status charging
 wait_for shell '"battery":"80% Заряжается' || bad "80%: $(shell_state)"
+wait_for no_layer tester ams-notifications && ok "с зарядкой предупреждение пропадает" || bad "предупреждение осталось"
 
 # Два адаптера слышат друг друга: hci0 у панели, hci1 изображает наушники с кнопкой «да».
 insmod $dir/hci_vhci.ko
@@ -588,7 +589,54 @@ toggle bluetooth
 wait_for shell '"bluetoothDevices":\["Наушники"' && ok "поиск нашёл устройство" || bad "поиск: $(shell_state) $(cat /run/peer.log)"
 sleep 1
 ask shot flyout-bluetooth
+property() { busctl get-property org.bluez "/org/bluez/hci0/dev_${second//:/_}" org.bluez.Device1 "$1" 2>&1; }
+paired() { [ "$(property Paired)" = "b $1" ]; }
+click -200 177
+wait_for shell '"bluetoothQuestion":"confirm [0-9]' && ok "код для сверки показан" || bad "сопряжение: $(shell_state)"
+code=$(shell_state | sed 's/.*"confirm \([0-9]*\)".*/\1/')
+wait_for grep -q "Confirm passkey $code" /run/peer.log && ok "на втором устройстве тот же код $code" || bad "код второго: $(tail -n 5 /run/peer.log)"
+echo yes >&4
+sleep 1
+ask shot flyout-bluetooth-confirm
+click -318 282
+wait_for paired true && ok "устройство сопряжено" || bad "сопряжение: $(property Paired) $(shell_state)"
+wait_for shell '"bluetoothQuestion":null' || bad "вопрос остался: $(shell_state)"
+sleep 6
+ask shot flyout-bluetooth-paired
+echo "состояние: $(shell_state)"
+
+systemctl restart bluetooth
+wait_for shell '"bluetoothDevices":\["Наушники"' && ok "перезапуск bluetoothd панель пережила" || bad "после перезапуска: $(shell_state)"
+rfkill block bluetooth
+wait_for shell '"bluetooth":"bluetooth-off"' && ok "режим «в самолёте» виден" || bad "rfkill: $(shell_state)"
+sleep 1
+ask shot flyout-bluetooth-blocked
+rfkill unblock bluetooth
+wait_for shell '"bluetooth":"bluetooth"' && ok "после режима «в самолёте» Bluetooth включается сам" || bad "после rfkill: $(shell_state)"
+click -200 106
+wait_for shell '"bluetooth":"bluetooth-off"' && ok "Bluetooth выключается с панели" || bad "выключение: $(shell_state)"
+sleep 1
+click -200 106
+wait_for shell '"bluetooth":"bluetooth"' && ok "Bluetooth включается с панели" || bad "включение: $(shell_state)"
+sleep 1
+ask shot flyout-bluetooth-again
+click -42 152
+sleep 1
+ask shot flyout-bluetooth-forget
+click -42 152
+forgotten() { ! paired true; }
+wait_for forgotten && ok "устройство забыто" || bad "забыть: $(property Paired) $(shell_state)"
+close_flyout
 check_qml
+
+# При 2% UPower даёт 20 секунд и просит logind выключить компьютер. Задержка нужна, чтобы успеть это записать.
+systemd-inhibit --what=shutdown --mode=delay --who=test --why=test sleep 100 &
+preparing() { busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown | grep -q true; }
+echo off > /sys/module/test_power/parameters/ac_online
+battery capacity 2
+battery status discharging
+wait_for shell '"battery":"2% Работает от батареи' || bad "2%: $(shell_state)"
+wait_for preparing && ok "при 2% компьютер выключается сам" || bad "при 2%: $(upower -d) $(journalctl --no-pager -b -u upower -n 20)"
 finish
 END
 )

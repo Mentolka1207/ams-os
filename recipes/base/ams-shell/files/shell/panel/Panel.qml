@@ -11,7 +11,9 @@ PanelWindow {
     WlrLayershell.namespace: "ams-panel"
 
     PanelButton {
-        anchors.centerIn: parent
+        // На узком экране часы сдвигаются влево, чтобы кнопки их не закрывали.
+        x: Math.max(8, Math.min(Math.round((parent.width - width) / 2), buttons.x - width - 8))
+        anchors.verticalCenter: parent.verticalCenter
         text: Time.shortDate + "   " + Time.time
         bold: true
         active: calendar.visible
@@ -19,6 +21,7 @@ PanelWindow {
     }
 
     Row {
+        id: buttons
         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
         spacing: 4
 
@@ -81,42 +84,42 @@ PanelWindow {
     NetworkFlyout {
         id: network
         name: "network"
-        screen: root.screen
+        monitor: root.screen
     }
 
     BluetoothFlyout {
         id: bluetooth
         name: "bluetooth"
-        screen: root.screen
+        monitor: root.screen
     }
 
     BacklightFlyout {
         id: backlight
         name: "backlight"
-        screen: root.screen
+        monitor: root.screen
     }
 
     BatteryFlyout {
         id: battery
         name: "battery"
-        screen: root.screen
+        monitor: root.screen
     }
 
     AudioFlyout {
         id: audio
         name: "audio"
-        screen: root.screen
+        monitor: root.screen
     }
 
     CalendarFlyout {
         id: calendar
         name: "calendar"
-        screen: root.screen
+        monitor: root.screen
     }
 
     PowerFlyout {
         id: power
         name: "power"
-        screen: root.screen
+        monitor: root.screen
     }
 }

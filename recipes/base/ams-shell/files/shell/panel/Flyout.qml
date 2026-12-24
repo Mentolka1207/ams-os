@@ -8,10 +8,13 @@ PanelWindow {
     id: root
     default property alias content: column.data
     required property string name
+    // Сравнивать с самим screen нельзя: он меняется вместе с visible, и привязка зацикливается.
+    required property ShellScreen monitor
     property int cardWidth: 340
     property bool centered: false
 
-    visible: Flyouts.name === name && Flyouts.screen === screen
+    screen: monitor
+    visible: Flyouts.name === name && Flyouts.screen === monitor
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"

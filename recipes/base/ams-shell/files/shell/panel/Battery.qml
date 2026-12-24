@@ -53,11 +53,14 @@ Singleton {
     // 1: пора искать розетку, 2: вот-вот выключится. При 2% компьютер выключает сама UPower, см. UPower.conf.
     readonly property int danger: !available || !discharging ? 0 : percent <= 5 ? 2 : percent <= 20 ? 1 : 0
     property int warned: 0
-    onDangerChanged: {
+    // Не сразу: остальные свойства из того же сообщения UPower к этому мигу ещё старые.
+    onDangerChanged: Qt.callLater(warn)
+
+    function warn() {
         if (danger > warned)
             Quickshell.execDetached(["busctl", "--user", "--", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                 "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Батарея", "0", "", "Осталось " + percent + "%",
-                danger === 2 ? "Подключи зарядку. При 2% компьютер выключится сам." : estimate, "0",
+                danger === 2 ? "Подключи зарядку. При 2% компьютер выключится сам." : device.timeToEmpty >= 60 ? estimate : "Подключи зарядку.", "0",
                 "1", "urgency", "y", danger === 2 ? "2" : "1", danger === 2 ? "0" : "15000"]);
         warned = danger;
     }

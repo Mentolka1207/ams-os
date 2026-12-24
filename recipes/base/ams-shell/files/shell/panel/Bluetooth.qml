@@ -28,8 +28,8 @@ Singleton {
         if (busy)
             return;
         error = "";
-        busy = device.path;
         action = what;
+        busy = device.path;
         helper.send(what + " " + device.path);
     }
 
@@ -73,6 +73,8 @@ Singleton {
                 return device + " не ответило вовремя";
             return "Не удалось связаться с " + device + ". Проверь, что оно включено и готово к сопряжению";
         }
+        if (message.action === "connect" && reason === "NotAvailable")
+            return device + " сопряжено, но подключать у него нечего";
         if (message.action === "connect")
             return "Не удалось подключить " + device + ". Проверь, что оно включено и рядом";
         return "Не получилось: " + device;
@@ -96,7 +98,11 @@ Singleton {
                 root.question = null;
                 break;
             case "result":
-                root.reset();
+                // После удачного сопряжения помощник сам подключает устройство, его ответ придёт следом.
+                if (data.action === "pair" && !data.error)
+                    root.action = "connect";
+                else
+                    root.reset();
                 root.error = data.error ? root.explain(data) : "";
                 break;
             }

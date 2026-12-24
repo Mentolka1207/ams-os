@@ -6,12 +6,29 @@ import qs.common
 
 // Служба org.freedesktop.Notifications и карточки под панелью справа.
 Scope {
+    // Новое предупреждение о батарее заменяет старое, а с зарядкой пропадает и оно.
+    function dropBattery() {
+        server.trackedNotifications.values.filter(notification => notification.appName === "Батарея").forEach(notification => notification.dismiss());
+    }
+
+    Connections {
+        target: Battery
+        function onDangerChanged() {
+            if (!Battery.danger)
+                dropBattery();
+        }
+    }
+
     NotificationServer {
         id: server
         bodySupported: true
         actionsSupported: true
         imageSupported: true
-        onNotification: notification => notification.tracked = true
+        onNotification: notification => {
+            if (notification.appName === "Батарея")
+                dropBattery();
+            notification.tracked = true;
+        }
     }
 
     PanelWindow {

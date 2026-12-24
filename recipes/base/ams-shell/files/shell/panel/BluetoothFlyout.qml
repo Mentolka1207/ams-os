@@ -184,7 +184,7 @@ Flyout {
     }
 
     Label {
-        visible: Bluetooth.error !== ""
+        visible: Bluetooth.error !== "" && !Bluetooth.adapter?.blocked
         width: parent.width
         wrapMode: Text.Wrap
         text: Bluetooth.error
