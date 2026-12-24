@@ -1,0 +1,112 @@
+[package]
+name = "ams-apps"
+version = "1"
+release = 1
+description = "Файловый менеджер и настройки AMS"
+license = ["MIT"]
+depends = ["glibc", "bash", "dejavu-fonts", "fontconfig", "foot", "harfbuzz", "libglvnd", "libxkbcommon", "nano", "skiasharp", "tzdata", "wayland"]
+makedepends = ["cross-gcc", "dotnet"]
+
+# Avalonia и среда .NET, из которых собирается программа. Библиотек для Windows, macOS и X11 здесь нет.
+# Версия SkiaSharp должна совпадать с рецептом skiasharp.
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia/12.2.2/avalonia.12.2.2.nupkg"
+sha256 = "0c1621de2595c8306dda1854beb8468dd12456a02b1f06b9f3403cb74c52b9f0"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia.freedesktop/12.2.2/avalonia.freedesktop.12.2.2.nupkg"
+sha256 = "8efa48c403bc4d6c6df5e487047cdd58c249189a947ecaf3348401e2897c1977"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia.harfbuzz/12.2.2/avalonia.harfbuzz.12.2.2.nupkg"
+sha256 = "e09e1aea5ef7879c1aab8bd31ac71ce533fffc57fbab980c6c09f73eeff5c88e"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia.remote.protocol/12.2.2/avalonia.remote.protocol.12.2.2.nupkg"
+sha256 = "01e2754493c48864e5e3a1c8bc445df80e4c32cb28d13f754ce7362f42e0c5f1"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia.skia/12.2.2/avalonia.skia.12.2.2.nupkg"
+sha256 = "84aba338c243c84446eb3711bf9c20a77ab34072c0c8e22889952c29f8762731"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia.themes.fluent/12.2.2/avalonia.themes.fluent.12.2.2.nupkg"
+sha256 = "70e53395ee82ae27dec4e6762eea99e95d09b7c721775fa29a0463238816e5ca"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/avalonia.wayland/12.2.2/avalonia.wayland.12.2.2.nupkg"
+sha256 = "91cce7754764d8ded7ea1c64fb2fce96215d7127775a814801b283f14cd2efb1"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp/8.3.1.3/harfbuzzsharp.8.3.1.3.nupkg"
+sha256 = "ffe644863a4eb3c078b4c3f0def0f2b90a861991c9116bf2dd668a31a0f09ab5"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/microcom.runtime/0.11.7/microcom.runtime.0.11.7.nupkg"
+sha256 = "5b9c78efe19f4670c324e9df1201b6ef8dce34f30786f7d776578565b6b46ae4"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.ilcompiler/10.0.16/microsoft.dotnet.ilcompiler.10.0.16.nupkg"
+sha256 = "7a13857e375b337ed08d1385aadd582a5c1946a2b6581b2f9f4bd9ab5cf26fac"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/microsoft.net.illink.tasks/10.0.16/microsoft.net.illink.tasks.10.0.16.nupkg"
+sha256 = "134764dcc75bf66ab8e69ac8326eeb580df4ed6ac149a997db5e94bf38c38e45"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.linux-x64/10.0.16/microsoft.netcore.app.runtime.linux-x64.10.0.16.nupkg"
+sha256 = "6a811607ee89e2927046bf0786cf8c8d0acbb884dbd2a6606cac3ad6f0ba234d"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.nativeaot.linux-x64/10.0.16/microsoft.netcore.app.runtime.nativeaot.linux-x64.10.0.16.nupkg"
+sha256 = "4ca35fd6b949faf254d4283240530d38b0a35fb3932e9cfcd271ae4711cc895e"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/nwayland/0.11.0/nwayland.0.11.0.nupkg"
+sha256 = "e88e45f5a61008fec95ac34c0a4bd4098beca76d069fe79834edb24ae294ba16"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/runtime.linux-x64.microsoft.dotnet.ilcompiler/10.0.16/runtime.linux-x64.microsoft.dotnet.ilcompiler.10.0.16.nupkg"
+sha256 = "32114e1fb3aded84e6604933cb5be1e2eee009eb7bd061174a0d2dc78d41bf9c"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/skiasharp/3.119.4/skiasharp.3.119.4.nupkg"
+sha256 = "e32a449d31945c0b9d169eb5bc676e1e3f589aab69888e49d703fdc1c384c176"
+
+[[source]]
+url = "https://api.nuget.org/v3-flatcontainer/tmds.dbus.protocol/0.94.1/tmds.dbus.protocol.0.94.1.nupkg"
+sha256 = "4f71d06ac40e725ffbcf1b79853dd93218695a84f23d36fafc85f477a4c9580f"
+
+[build]
+script = '''
+# Без имени пользователя NuGet зависает, а в песочнице forge этого файла нет.
+echo 'root:x:0:0::/build:/usr/bin/bash' > /etc/passwd
+# MSBuild принял бы эти переменные за свойства проекта.
+export -n name version
+export DOTNET_CLI_HOME=$srcdir/home NUGET_PACKAGES=$srcdir/nuget DOTNET_NOLOGO=1
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+# Сети в сборке нет, список отозванных подписей не скачать. Файлы уже сверил forge по sha256.
+export DOTNET_NUGET_SIGNATURE_VERIFICATION=false
+options=(--nologo -nodeReuse:false -p:UseSharedCompilation=false)
+
+cp -r "$filesdir" app
+chmod -R u+w app
+cd app
+echo '<configuration><packageSources><clear /><add key="ams" value=".." /></packageSources></configuration>' > nuget.config
+# Копирование, перенос и корзина проверяются на настоящих файлах, второй диск здесь /dev/shm.
+dotnet run --project tests -- /dev/shm
+
+dotnet publish ams-apps.csproj "${options[@]}" -c Release -o "$srcdir/out" \
+    -p:CppCompilerAndLinker="$TARGET-gcc" -p:ObjCopyName="$TARGET-objcopy" -p:SysRoot=/sysroot
+install -Dm755 "$srcdir/out/ams-apps" "$pkgdir/usr/lib/$name/ams-apps"
+# Обёртка HarfBuzzSharp вызывает обычный HarfBuzz, только под своим именем.
+ln -s ../libharfbuzz.so.0 "$pkgdir/usr/lib/$name/libHarfBuzzSharp.so"
+install -d "$pkgdir/usr/bin"
+for program in files settings; do
+    printf '#!/usr/bin/bash\nexec /usr/lib/%s/ams-apps %s "$@"\n' "$name" "$program" > "$pkgdir/usr/bin/ams-$program"
+    chmod 755 "$pkgdir/usr/bin/ams-$program"
+done
+install -Dm644 -t "$pkgdir/usr/share/applications" ams-files.desktop ams-settings.desktop
+install -Dm644 -t "$pkgdir/usr/share/licenses/$name" licenses/NOTICE \
+    "$NUGET_PACKAGES"/microsoft.netcore.app.runtime.nativeaot.linux-x64/*/THIRD-PARTY-NOTICES.TXT
+'''

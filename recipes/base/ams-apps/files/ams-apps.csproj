@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <RootNamespace>Ams</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Обычный исполняемый файл: среда .NET в системе не нужна. -->
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <!-- Данных ICU в AMS нет: русский порядок имён и даты программы задают сами. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Пути сборки не должны попасть в пакет, иначе он не повторится байт в байт. -->
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="core/*.cs;ui/*.cs" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
+    <!-- Готовые библиотеки не берём: libSkiaSharp собирает рецепт skiasharp, libHarfBuzzSharp заменяет harfbuzz из AMS.
+         BuildServices отправляет разработчикам Avalonia сведения о сборке. -->
+    <PrunePackageReference Include="Avalonia.BuildServices" Version="999.0.0" />
+    <PrunePackageReference Include="SkiaSharp.NativeAssets.Linux" Version="999.0.0" />
+    <PrunePackageReference Include="SkiaSharp.NativeAssets.macOS" Version="999.0.0" />
+    <PrunePackageReference Include="SkiaSharp.NativeAssets.Win32" Version="999.0.0" />
+    <PrunePackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="999.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="999.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="999.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="999.0.0" />
+    <PrunePackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="999.0.0" />
+  </ItemGroup>
+</Project>

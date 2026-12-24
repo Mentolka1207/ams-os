@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Файлы
+Name[en]=Files
+Comment=Папки, копирование и корзина
+Exec=/usr/bin/ams-files %f
+Categories=System;FileManager;
+MimeType=inode/directory;

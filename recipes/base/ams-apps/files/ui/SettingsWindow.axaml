@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Ams" x:Class="Ams.SettingsWindow" Title="Настройки"
+        Width="560" Height="640" MinWidth="280" MinHeight="260" CanMinimize="False">
+  <Window.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource Surface}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+  </Window.Styles>
+  <Panel>
+    <ScrollViewer x:Name="Page">
+      <StackPanel Spacing="12" Margin="12" MaxWidth="560">
+        <Border x:Name="BrokenCard" Classes="card" IsVisible="False">
+          <TextBlock x:Name="BrokenText" Foreground="{StaticResource Danger}" TextWrapping="Wrap" />
+        </Border>
+        <Border Classes="card">
+          <StackPanel x:Name="WallpaperCard" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <local:Icon Kind="picture" Stroke="{StaticResource Accent}" />
+              <TextBlock Classes="title" Text="Обои" />
+            </StackPanel>
+            <Border x:Name="Frame" CornerRadius="8" ClipToBounds="True" Background="{StaticResource Raised}" MaxWidth="384" Height="180">
+              <Panel>
+                <local:Thumbnail x:Name="Preview" Limit="1024" />
+                <TextBlock x:Name="PreviewText" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="12" />
+              </Panel>
+            </Border>
+            <TextBlock x:Name="WallpaperText" Classes="muted" TextTrimming="PrefixCharacterEllipsis" />
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button x:Name="ChooseButton" Classes="main" Content="Выбрать картинку…" Click="OnChoose" />
+              <Button x:Name="ResetButton" Content="Вернуть стандартные" Click="OnReset" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel x:Name="LockCard" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <local:Icon Kind="lock" Stroke="{StaticResource Accent}" />
+              <TextBlock Classes="title" Text="Блокировка экрана" />
+            </StackPanel>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Если мышь и клавиатура не нужны столько времени, экран попросит пароль." />
+            <ComboBox x:Name="LockBox" MinWidth="180" SelectionChanged="OnLock" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Grid x:Name="Picker" IsVisible="False" RowDefinitions="Auto,*,Auto" Background="{StaticResource Night}">
+      <Grid ColumnDefinitions="Auto,Auto,*" Margin="8">
+        <Button Classes="flat" ToolTip.Tip="К настройкам (Esc)" Click="OnPickerClose"><local:Icon Kind="back" /></Button>
+        <Button x:Name="PickerUp" Classes="flat" Grid.Column="1" ToolTip.Tip="На уровень выше (Backspace)" Click="OnPickerUp"><local:Icon Kind="up" /></Button>
+        <TextBlock x:Name="PickerPath" Grid.Column="2" Margin="8,0" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" />
+      </Grid>
+      <ListBox x:Name="PickerList" Focusable="True" Grid.Row="1" Margin="8,0" DoubleTapped="OnPickerDoubleTapped" SelectionChanged="OnPickerSelection">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="local:Entry">
+            <Grid ColumnDefinitions="96,*">
+              <Panel Height="54">
+                <local:Icon Kind="{Binding Icon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border CornerRadius="6" ClipToBounds="True"><local:Thumbnail File="{Binding Preview}" /></Border>
+              </Panel>
+              <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="PickerEmpty" Grid.Row="1" Classes="muted" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 TextWrapping="Wrap" TextAlignment="Center" Margin="16" />
+      <Button x:Name="PickerDone" Grid.Row="2" Classes="main" Content="Сделать обоями" Margin="8" HorizontalAlignment="Right" IsEnabled="False" Click="OnPickerDone" />
+    </Grid>
+    <local:Overlay x:Name="Overlay" />
+  </Panel>
+</Window>

@@ -1,0 +1,72 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Ams" x:Class="Ams.FilesWindow" Title="Файлы"
+        Width="960" Height="640" MinWidth="320" MinHeight="260" CanMinimize="False">
+  <Window.Styles>
+    <!-- niri делит экран на столбцы, поэтому окно часто узкое. -->
+    <Style Selector="Grid.narrow TextBlock.wide, Grid.narrow Button.wide, Grid.small Border.wide">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.tiny TextBlock.size, Grid.tiny Button.size">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </Window.Styles>
+  <Panel>
+    <Grid x:Name="Body" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
+      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="8,8,8,4">
+        <Button x:Name="BackButton" Classes="flat" ToolTip.Tip="Назад (Alt+←)" Click="OnBack"><local:Icon Kind="back" /></Button>
+        <Button x:Name="ForwardButton" Classes="flat" Grid.Column="1" ToolTip.Tip="Вперёд (Alt+→)" Click="OnForward"><local:Icon Kind="forward" /></Button>
+        <Button x:Name="UpButton" Classes="flat" Grid.Column="2" ToolTip.Tip="На уровень выше (Backspace)" Click="OnUp"><local:Icon Kind="up" /></Button>
+        <TextBox x:Name="PathBox" Grid.Column="3" Margin="6,0" CornerRadius="8" KeyDown="OnPathKey" LostFocus="OnPathLeft" />
+        <Button x:Name="NewFolderButton" Classes="flat" Grid.Column="4" ToolTip.Tip="Новая папка (Ctrl+Shift+N)" Click="OnNewFolder"><local:Icon Kind="folder-new" /></Button>
+        <Button x:Name="HiddenButton" Classes="flat" Grid.Column="5" ToolTip.Tip="Скрытые файлы (Ctrl+H)" Click="OnHidden"><local:Icon x:Name="HiddenIcon" Kind="eye" /></Button>
+      </Grid>
+
+      <Border Classes="wide" Grid.Row="1" Width="180" Margin="8,4,0,4">
+        <ListBox x:Name="PlacesList" SelectionChanged="OnPlace">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:Place">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <local:Icon Kind="{Binding Icon}" Stroke="{StaticResource Accent}" />
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="8,4">
+        <TextBox x:Name="FilterBox" IsVisible="False" PlaceholderText="Показать только имена, где есть…" CornerRadius="8" Margin="0,0,0,4"
+                 TextChanged="OnFilter" KeyDown="OnFilterKey" />
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="32,0,8,2">
+          <Button x:Name="NameColumn" Classes="column" Click="OnSortName" HorizontalContentAlignment="Left" />
+          <Button x:Name="SizeColumn" Classes="column size" Grid.Column="1" Width="80" Click="OnSortSize" HorizontalContentAlignment="Right" />
+          <Button x:Name="DateColumn" Classes="column wide" Grid.Column="2" Width="130" Click="OnSortDate" HorizontalContentAlignment="Right" />
+        </Grid>
+        <ListBox x:Name="List" Focusable="True" Grid.Row="2" SelectionMode="Multiple" DoubleTapped="OnDoubleTapped" SelectionChanged="OnSelection"
+                 ContextRequested="OnContext" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:Entry">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" Opacity="{Binding Opacity}">
+                <local:Icon Kind="{Binding Icon}" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted size" Grid.Column="2" Width="80" Text="{Binding Size}" TextAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Classes="muted wide" Grid.Column="3" Width="130" Text="{Binding Date}" TextAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Classes="muted" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   TextWrapping="Wrap" TextAlignment="Center" Margin="16" />
+      </Grid>
+
+      <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="16,2,8,8">
+        <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MinHeight="18" />
+        <StackPanel x:Name="WorkPanel" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="False">
+          <ProgressBar x:Name="WorkBar" Width="120" MinWidth="60" Maximum="1" VerticalAlignment="Center" />
+          <Button Content="Отмена" Padding="10,4" Click="OnCancelWork" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <local:Overlay x:Name="Overlay" />
+  </Panel>
+</Window>

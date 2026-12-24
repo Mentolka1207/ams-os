@@ -1,0 +1,22 @@
+[package]
+name = "dotnet"
+version = "10.0.405"
+release = 1
+description = "Компилятор C# для программ AMS"
+url = "https://dotnet.microsoft.com/"
+license = ["MIT"]
+bootstrap = true
+
+# Ветка 10 поддерживается до ноября 2028 года.
+[[source]]
+url = "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz"
+sha256 = "503f51433c556f1e9c7dacfd2f30d0c77fa4a4d0d9fb0d80859255a15f7fd56f"
+
+[build]
+script = '''
+# Готовые файлы Microsoft, как и у rust: в систему попадают только собранные ими программы.
+install -d "$pkgdir/tools/lib/dotnet" "$pkgdir/tools/bin"
+cp -r dotnet host packs sdk sdk-manifests shared "$pkgdir/tools/lib/dotnet"
+rm -rf "$pkgdir"/tools/lib/dotnet/{shared,packs}/Microsoft.AspNetCore.App*
+ln -s ../lib/dotnet/dotnet "$pkgdir/tools/bin/dotnet"
+'''

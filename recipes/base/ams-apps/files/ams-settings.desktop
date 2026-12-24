@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Настройки
+Name[en]=Settings
+Comment=Обои и время блокировки
+Exec=/usr/bin/ams-settings
+Categories=Settings;

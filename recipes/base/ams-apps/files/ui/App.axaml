@@ -1,0 +1,92 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Ams" x:Class="Ams.App" RequestedThemeVariant="Dark">
+  <!-- Цвета те же, что у оболочки: recipes/base/ams-shell/files/shell/common/Theme.qml -->
+  <Application.Resources>
+    <SolidColorBrush x:Key="Night" Color="#0b1220" />
+    <SolidColorBrush x:Key="Surface" Color="#121b2c" />
+    <SolidColorBrush x:Key="Raised" Color="#1e2a40" />
+    <SolidColorBrush x:Key="Hover" Color="#2a3a57" />
+    <SolidColorBrush x:Key="Line" Color="#2b3b58" />
+    <SolidColorBrush x:Key="Text" Color="#e8eef7" />
+    <SolidColorBrush x:Key="Muted" Color="#9fb0c8" />
+    <SolidColorBrush x:Key="Accent" Color="#7fc8ff" />
+    <SolidColorBrush x:Key="Danger" Color="#ff8b8b" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#4a90c8" RegionColor="#0b1220" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource Night}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,7" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Hover}" />
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="7" />
+    </Style>
+    <Style Selector="Button.flat:disabled">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <Style Selector="Button.flat:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.main">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Night}" />
+    </Style>
+    <Style Selector="Button.main:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#a5d8ff" />
+      <Setter Property="Foreground" Value="{StaticResource Night}" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="{StaticResource Danger}" />
+      <Setter Property="Foreground" Value="{StaticResource Night}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#ffb0b0" />
+      <Setter Property="Foreground" Value="{StaticResource Night}" />
+    </Style>
+    <Style Selector="Button.column">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="4,4" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="local|Icon">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Stroke" Value="{StaticResource Text}" />
+    </Style>
+  </Application.Styles>
+</Application>

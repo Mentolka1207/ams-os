@@ -1,0 +1,213 @@
+using Ams;
+
+// Другой раздел для проверки переноса между дисками передаёт первый параметр.
+var root = Directory.CreateTempSubdirectory("ams-tests-").FullName;
+var other = args.Length > 0 ? Directory.CreateDirectory(Path.Combine(args[0], Path.GetFileName(root))).FullName : null;
+Environment.SetEnvironmentVariable("HOME", root);
+Environment.SetEnvironmentVariable("XDG_DATA_HOME", null);
+Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", null);
+var failed = 0;
+
+string At(params string[] parts) => Path.Combine([root, .. parts]);
+string Write(string path, string text = "текст")
+{
+    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    File.WriteAllText(path, text);
+    return path;
+}
+bool Missing(string path) => Native.Stat(path).Kind == Native.Kind.Missing;
+Transfer Run(bool move, string folder, Choice choice, params string[] sources)
+{
+    var transfer = new Transfer(move, sources, folder, _ => choice, default);
+    transfer.Run();
+    return transfer;
+}
+void Check(string name, Func<bool> test)
+{
+    bool ok;
+    try { ok = test(); }
+    catch (Exception error) { ok = false; Console.WriteLine(error); }
+    Console.WriteLine($"{(ok ? "ok" : "ОШИБКА")}: {name}");
+    if (!ok) failed++;
+}
+
+Check("порядок имён", () => new[] { "файл 10", "Ёж", "файл 2", "дом", "еда", "Арбуз" }.Order(Comparer<string>.Create(Names.Compare))
+    .SequenceEqual(["Арбуз", "дом", "еда", "Ёж", "файл 2", "файл 10"]));
+Check("размеры и числа", () => Names.Size(0) == "0 Б" && Names.Size(1536) == "1,5 КБ" && Names.Size(5L << 30) == "5 ГБ"
+    && Names.Count(21, "файл", "файла", "файлов") == "21 файл" && Names.Count(12, "файл", "файла", "файлов") == "12 файлов");
+Check("имена с ошибкой", () => Names.Problem("а/б") != null && Names.Problem("..") != null && Names.Problem(new string('я', 128)) != null && Names.Problem("ок.txt") == null);
+
+Check("копия файла: текст, права, время", () =>
+{
+    var file = Write(At("a", "скрипт.sh"));
+    File.SetUnixFileMode(file, (UnixFileMode)0b111_101_000);
+    File.SetLastWriteTimeUtc(file, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+    Directory.CreateDirectory(At("b"));
+    var result = Run(false, At("b"), Choice.Skip, file);
+    var copy = At("b", "скрипт.sh");
+    return result.Errors.Count == 0 && File.ReadAllText(copy) == "текст" && File.Exists(file) && result.Done == result.Total
+        && File.GetUnixFileMode(copy) == (UnixFileMode)0b111_101_000 && File.GetLastWriteTimeUtc(copy).Year == 2020;
+});
+Check("копия в ту же папку получает новое имя", () =>
+{
+    var file = Write(At("same", "архив.tar.gz"));
+    Run(false, At("same"), Choice.Replace, file);
+    return File.Exists(At("same", "архив (2).tar.gz"));
+});
+Check("занятое имя: пропустить, оставить оба, заменить", () =>
+{
+    var file = Write(At("n1", "f"), "новый");
+    Write(At("n2", "f"), "старый");
+    Run(false, At("n2"), Choice.Skip, file);
+    var skipped = File.ReadAllText(At("n2", "f")) == "старый";
+    Run(false, At("n2"), Choice.KeepBoth, file);
+    var both = File.ReadAllText(At("n2", "f (2)")) == "новый" && File.ReadAllText(At("n2", "f")) == "старый";
+    Run(true, At("n2"), Choice.Replace, file);
+    return skipped && both && File.ReadAllText(At("n2", "f")) == "новый" && Missing(file);
+});
+Check("папка в саму себя, в том числе по ссылке", () =>
+{
+    Write(At("self", "in", "f"));
+    File.CreateSymbolicLink(At("loop"), At("self", "in"));
+    return Run(false, At("self", "in"), Choice.Replace, At("self")).Errors.Count == 1
+        && Run(true, At("loop"), Choice.Replace, At("self")).Errors.Count == 1 && File.Exists(At("self", "in", "f"));
+});
+Check("ссылки копируются как ссылки", () =>
+{
+    Write(At("links", "цель"));
+    File.CreateSymbolicLink(At("links", "ссылка"), "цель");
+    File.CreateSymbolicLink(At("links", "битая"), "нет");
+    Directory.CreateDirectory(At("links2"));
+    var result = Run(false, At("links2"), Choice.Skip, At("links"));
+    return result.Errors.Count == 0 && new FileInfo(At("links2", "links", "ссылка")).LinkTarget == "цель"
+        && new FileInfo(At("links2", "links", "битая")).LinkTarget == "нет";
+});
+Check("объединение папок при переносе", () =>
+{
+    Write(At("m1", "p", "общий"), "новый");
+    Write(At("m1", "p", "только тут"));
+    Write(At("m2", "p", "общий"), "старый");
+    Write(At("m2", "p", "остаётся"));
+    Run(true, At("m2"), Choice.Replace, At("m1", "p"));
+    return Missing(At("m1", "p")) && File.ReadAllText(At("m2", "p", "общий")) == "новый" && File.Exists(At("m2", "p", "остаётся")) && File.Exists(At("m2", "p", "только тут"));
+});
+Check("пропущенный файл остаётся в исходной папке", () =>
+{
+    Write(At("k1", "p", "общий"), "новый");
+    Write(At("k2", "p", "общий"), "старый");
+    var transfer = new Transfer(true, [At("k1", "p")], At("k2"), conflict => conflict.Merge ? Choice.Replace : Choice.Skip, default);
+    transfer.Run();
+    return File.ReadAllText(At("k1", "p", "общий")) == "новый" && File.ReadAllText(At("k2", "p", "общий")) == "старый";
+});
+Check("файл не заменяет папку", () =>
+{
+    Write(At("t1", "x"));
+    Write(At("t2", "x", "внутри"));
+    return Run(false, At("t2"), Choice.Replace, At("t1", "x")).Errors.Count == 1 && File.Exists(At("t2", "x", "внутри"));
+});
+Check("отмена не оставляет следов", () =>
+{
+    var file = Write(At("c1", "большой"), new string('x', 5 << 20));
+    Directory.CreateDirectory(At("c2"));
+    using var stop = new CancellationTokenSource();
+    stop.Cancel();
+    try { new Transfer(true, [file], At("c2"), _ => Choice.Skip, stop.Token).Run(); return false; }
+    catch (OperationCanceledException) { return File.Exists(file) && Directory.GetFileSystemEntries(At("c2")).Length == 0; }
+});
+if (Native.geteuid() != 0)
+    Check("нет прав: ошибка понятна, прежние файлы целы", () =>
+    {
+        var file = Write(At("r1", "f"));
+        Directory.CreateDirectory(At("r2"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var result = Run(true, At("r2"), Choice.Replace, file);
+        return result.Errors is ["f: нет прав"] && File.Exists(file);
+    });
+if (other != null)
+{
+    Check("перенос на другой диск", () =>
+    {
+        Write(At("d", "вложенная", "f"));
+        File.CreateSymbolicLink(At("d", "ссылка"), "вложенная");
+        var result = Run(true, other, Choice.Skip, At("d"));
+        return result.Errors.Count == 0 && Missing(At("d")) && File.ReadAllText(Path.Combine(other, "d", "вложенная", "f")) == "текст"
+            && new FileInfo(Path.Combine(other, "d", "ссылка")).LinkTarget == "вложенная";
+    });
+    Check("замена на другом диске не оставляет временных файлов", () =>
+    {
+        Write(Path.Combine(other, "z", "f"), "старый");
+        Run(true, Path.Combine(other, "z"), Choice.Replace, Write(At("z", "f"), "новый"));
+        return File.ReadAllText(Path.Combine(other, "z", "f")) == "новый" && Directory.GetFileSystemEntries(Path.Combine(other, "z")).Length == 1;
+    });
+}
+
+Check("корзина: удалить, увидеть, вернуть", () =>
+{
+    var file = Write(At("bin", "отчёт 100%.txt"), "важно");
+    Trash.Put(file);
+    var item = Trash.List().Single(i => i.Original == file);
+    var gone = Missing(file) && item.Name == "отчёт 100%.txt" && (DateTime.Now - item.Deleted).TotalMinutes < 2;
+    Write(file, "другой");
+    var back = Trash.Restore(item);
+    return gone && back == At("bin", "отчёт 100% (2).txt") && File.ReadAllText(back) == "важно" && Trash.List().All(i => i.Original != file);
+});
+Check("корзина: одинаковые имена и длинное имя", () =>
+{
+    var file = At("bin", new string('ы', 120));
+    for (var i = 0; i < 2; i++)
+        Trash.Put(Write(file, i.ToString()));
+    var items = Trash.List().Where(i => i.Original == file).ToList();
+    items.ForEach(Trash.Delete);
+    return items.Count == 2 && Trash.List().All(i => i.Original != file);
+});
+Check("в корзину уходит ссылка, а не её цель", () =>
+{
+    Write(At("keep", "f"));
+    File.CreateSymbolicLink(At("bin", "ссылка"), At("keep"));
+    Trash.Put(At("bin", "ссылка"));
+    Trash.List().Where(i => i.Name == "ссылка").ToList().ForEach(Trash.Delete);
+    return File.Exists(At("keep", "f"));
+});
+Check("домашнюю папку и саму корзину удалить нельзя", () =>
+{
+    foreach (var path in new[] { root, At(".local"), At(".local", "share", "Trash", "files") })
+        try { Trash.Put(path); return false; }
+        catch (IOException) { }
+    return Directory.Exists(root);
+});
+
+Check("настройки: чужие строки целы", () =>
+{
+    var config = new ShellConfig(Write(At("cfg", "shell.json"), """{ "своё": [1, 2], "lockAfterMinutes": 5 }"""));
+    config.SetWallpaper("/home/имя/обои \"1\".jpg");
+    config.SetLockAfterMinutes(0);
+    var text = File.ReadAllText(config.Path);
+    return config.Load() == ("/home/имя/обои \"1\".jpg", 0) && text.Contains("своё") && text.Contains("обои");
+});
+Check("настройки: нет файла", () =>
+{
+    var config = new ShellConfig(At("cfg2", "ams", "shell.json"));
+    var before = config.Load() == ("", 10);
+    config.SetLockAfterMinutes(15);
+    return before && config.Load() == ("", 15);
+});
+Check("настройки: файл с ошибкой не затирается", () =>
+{
+    var config = new ShellConfig(Write(At("cfg3", "shell.json"), "{ \"wallpaper\": "));
+    try { config.SetLockAfterMinutes(1); return false; }
+    catch (InvalidDataException) { return File.ReadAllText(config.Path) == "{ \"wallpaper\": "; }
+});
+Check("настройки: файл по ссылке", () =>
+{
+    Write(At("cfg4", "real.json"), "{}");
+    File.CreateSymbolicLink(At("cfg4", "shell.json"), "real.json");
+    new ShellConfig(At("cfg4", "shell.json")).SetLockAfterMinutes(3);
+    return new FileInfo(At("cfg4", "shell.json")).LinkTarget == "real.json" && File.ReadAllText(At("cfg4", "real.json")).Contains('3');
+});
+
+if (Directory.Exists(At("r2")))
+    File.SetUnixFileMode(At("r2"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+Directory.Delete(root, recursive: true);
+if (other != null)
+    Directory.Delete(other, recursive: true);
+Console.WriteLine(failed == 0 ? "Все проверки прошли" : $"Ошибок: {failed}");
+return failed == 0 ? 0 : 1;
