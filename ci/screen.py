@@ -9,6 +9,8 @@
   type abc            строка в английской раскладке
   click 16000 900     щелчок левой кнопкой, координаты от 0 до 32767 на весь экран
   double 16000 900    двойной щелчок
+  drag 1 2 3 4 имя ctrl
+                      перетащить из точки 1 2 в 3 4 с этой клавишей или «-», перед отпусканием снимок
   rclick 16000 900    щелчок правой кнопкой
   shot имя            снимок в out/logs/<имя>.png
   sees ff8b8b 200     на экране не меньше 200 точек этого цвета
@@ -67,6 +69,33 @@ class Qmp:
             send(("btn", {"button": button, "down": True}))
             send(("btn", {"button": button, "down": False}))
 
+    def drag(self, x, y, to_x, to_y, key=None, shot=None):
+        """Кнопка отпускается не сразу: по дороге программа успевает подсветить цель."""
+        def send(kind, **data):
+            self.run("input-send-event", events=[{"type": kind, "data": data}])
+        def move(x, y):
+            self.run("input-send-event", events=[{"type": "abs", "data": {"axis": a, "value": int(v)}} for a, v in (("x", x), ("y", y))])
+            time.sleep(0.04)
+        def hold(down):
+            if key:
+                send("key", key={"type": "qcode", "data": key}, down=down)
+                time.sleep(0.15)
+        move(x, y)
+        time.sleep(0.15)
+        send("btn", button="left", down=True)
+        time.sleep(0.15)
+        for step in range(1, 11):
+            move(x + (to_x - x) * step / 10, y + (to_y - y) * step / 10)
+            if step == 5:
+                hold(True)
+        move(to_x + 30, to_y)
+        time.sleep(0.5)
+        if shot:
+            shot()
+        send("btn", button="left", down=False)
+        time.sleep(0.15)
+        hold(False)
+
 
 def pixels(source):
     """Xvfb держит экран в файле формата XWD: заголовок, палитра, точки BGRX."""
@@ -116,6 +145,9 @@ def main():
                 qmp.click(*map(int, argument.split()))
             elif command == "double":
                 qmp.click(*map(int, argument.split()), times=2)
+            elif command == "drag":
+                *points, name, key = argument.split()
+                qmp.drag(*map(int, points), key=None if key == "-" else key, shot=lambda: screenshot(framebuffer, f"{folder}/{name}.png"))
             elif command == "rclick":
                 qmp.click(*map(int, argument.split()), button="right")
             elif command == "shot":

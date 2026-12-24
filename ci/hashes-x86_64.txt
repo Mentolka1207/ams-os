@@ -1,7 +1,7 @@
 6522dc0e8bf9db5abceb7e0e7f3f61d29cafce781a939f051136b9b674a40b05  alsa-lib-1.2.16.1-1-x86_64.pkg.tar.zst
 c5e4f65f623f392468f59f68db1ae59d7badd71b1ae650b2340a7cd900c63544  alsa-ucm-conf-1.2.16.1-1-any.pkg.tar.zst
 292a47868a10c3e3dc78d551788961a86ec095e501526d990713ea4f8c2f2da1  alsa-utils-1.2.16-1-x86_64.pkg.tar.zst
-f1f68acd87f765cc6beb33b4dad8f8f30e04783d628c08ae3fb0e5b318c546ce  ams-apps-1-1-x86_64.pkg.tar.zst
+4b08419b42fc5f4b40f500c699a20fce1841aebc185aa6a2f758afc8006c0b38  ams-apps-1-1-x86_64.pkg.tar.zst
 0615d234735f63d23968f642acba6ae34ba6b5a21fabb2cb0e51ddee81173914  ams-gpu-0.7-2-any.pkg.tar.zst
 bcf10f1a8647db26c7a252ca9b2bc93ec8010950d46bfc27b8fc26092f449bc7  ams-installer-0.5-7-any.pkg.tar.zst
 66d61128c744977d86a9f6b0a2a083ede72bdfb3bff69a33ff84e1fb9b710bd1  ams-release-0.12-1-any.pkg.tar.zst

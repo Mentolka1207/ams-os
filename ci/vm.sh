@@ -166,6 +166,12 @@ click() {
     [ "$x" -ge 0 ] || x=$((x + w))
     ask $command $((x * 32767 / w)) $((y * 32767 / h))
 }
+# Перетаскивание: drag <x> <y> <x> <y> <имя снимка> [клавиша]
+drag() {
+    local w h
+    read -r w h < <(as_tester niri msg --json focused-output | sed 's/.*"logical":{[^}]*"width":\([0-9]*\),"height":\([0-9]*\).*/\1 \2/')
+    ask drag $(($1 * 32767 / w)) $(($2 * 32767 / h)) $(($3 * 32767 / w)) $(($4 * 32767 / h)) "$5" "${6:--}"
+}
 shell_state() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state; }
 shell() { shell_state | grep -q "$1"; }
 session() { loginctl show-user tester --property=Display --value 2> /dev/null; }
@@ -783,6 +789,60 @@ ask shot files-rclick
 ask keys esc
 click 42 108
 wait_for titled tester && ok "кнопка «Назад»" || bad "назад: $(as_tester niri msg windows)"
+close ams-files
+
+# Перетаскивание мышью. Файлы идут после четырёх папок.
+rm -f $home/*.txt $home/Документы/*
+for name in one two; do echo $name > $home/$name.txt; done
+echo three > $home/Документы/three.txt
+chown -R tester: $home/*.txt $home/Документы
+start ams-files
+wait_for opened ams-files
+as_tester niri msg action maximize-column
+sleep 1
+drag 300 284 300 200 drag-folder
+wait_for test -e "$home/Заметки 2/one.txt" && [ ! -e $home/one.txt ] && ok "файл перетаскивается в папку" || bad "в папку: $(ls -R $home)"
+sleep 1
+drag 300 284 90 202 drag-place ctrl
+wait_for test -e $home/Картинки/two.txt && [ -e $home/two.txt ] && ok "с Ctrl файл копируется, место слева принимает файлы" || bad "копия: $(ls -R $home)"
+rm -f $home/Картинки/two.txt
+# Два отдельных окна рядом: из правого в пустое место левого. На малом экране помещаются только с мелким масштабом.
+output=$(as_tester niri msg --json focused-output | grep -o '"name":"[^"]*"' | head -n 1 | cut -d'"' -f4)
+as_tester niri msg output "$output" scale 0.5
+sleep 1
+as_tester niri msg action maximize-column
+start ams-files $home/Документы
+wait_for titled Документы
+sleep 1.5
+drag 600 168 130 700 drag-windows
+wait_for test -e $home/three.txt && [ ! -e $home/Документы/three.txt ] && ok "файл перетаскивается в другое окно" || bad "в другое окно: $(ls -R $home)"
+sleep 1
+as_tester niri msg action focus-column-right
+as_tester niri msg action close-window
+sleep 1
+as_tester niri msg output "$output" scale auto
+as_tester niri msg action maximize-column
+sleep 1
+# Щелчок по одной из выделенных строк оставляет только её, а тянутся все.
+click 300 284
+ask keys shift+down
+sleep 0.5
+drag 300 284 90 258 drag-trash
+wait_for test -e $home/.local/share/Trash/files/two.txt && [ -e $home/.local/share/Trash/files/three.txt ] && [ -z "$(ls $home/*.txt)" ] \
+    && ok "выделенные файлы перетаскиваются в корзину" || bad "в корзину: $(ls -R $home)"
+echo one > $home/one.txt; echo two > $home/two.txt
+sleep 1
+click 300 284
+ask keys shift+down
+sleep 0.5
+click 300 284
+sleep 0.5
+ask keys delete
+wait_for test -e $home/.local/share/Trash/files/one.txt && sleep 1 && [ -e $home/two.txt ] && ok "щелчок по выделенной строке снимает выделение с других" || bad "выделение: $(ls -R $home)"
+# В свою же папку и на себя файлы не падают.
+drag 300 284 300 400 drag-nowhere
+sleep 1
+[ -e $home/two.txt ] && [ "$(ls $home/*.txt)" = $home/two.txt ] && ok "отпустить на месте ничего не меняет" || bad "на месте: $(ls $home)"
 close ams-files
 
 start ams-files $home/Картинки/wall.png

@@ -43,7 +43,7 @@
           <Button x:Name="DateColumn" Classes="column wide" Grid.Column="2" Width="130" Click="OnSortDate" HorizontalContentAlignment="Right" />
         </Grid>
         <ListBox x:Name="List" Focusable="True" Grid.Row="2" SelectionMode="Multiple" DoubleTapped="OnDoubleTapped" SelectionChanged="OnSelection"
-                 ContextRequested="OnContext" Background="Transparent">
+                 ContextRequested="OnContext" CornerRadius="8">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="local:Entry">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" Opacity="{Binding Opacity}">

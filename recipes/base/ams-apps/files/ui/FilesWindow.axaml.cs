@@ -51,6 +51,7 @@ sealed partial class FilesWindow : Window
         Activated += (_, _) => FillPlaces();
         Opened += (_, _) => FocusList();
         Overlay.FocusLost += FocusList;
+        SetUpDragging();
         FillPlaces();
         start = start == "" ? Places.Home : Path.GetFullPath(start);
         Go(Directory.Exists(start) ? start : Path.GetDirectoryName(start) is { } parent && Directory.Exists(parent) ? parent : Places.Home,
@@ -442,10 +443,17 @@ sealed partial class FilesWindow : Window
         var (move, paths) = FileClipboard.Get();
         if (InTrash || paths.Length == 0)
             return;
+        if (await Bring(move, paths, folder) && move)
+            FileClipboard.Clear();
+    }
+
+    /// <summary>Копирует или переносит файлы в папку. false, если это прервали или не начали.</summary>
+    async Task<bool> Bring(bool move, string[] paths, string target)
+    {
         if (work != null)
         {
             await Overlay.Tell("Подожди", "Предыдущее копирование ещё идёт.");
-            return;
+            return false;
         }
         // Выбор «для всех» запоминается отдельно для папок и для файлов.
         Choice? files = null, folders = null;
@@ -461,8 +469,7 @@ sealed partial class FilesWindow : Window
             return choice;
         }
         stopWork = new();
-        var transfer = work = new(move, paths, folder, Ask, stopWork.Token);
-        var target = folder;
+        var transfer = work = new(move, paths, target, Ask, stopWork.Token);
         WorkPanel.IsVisible = true;
         ShowProgress();
         progress.Start();
@@ -479,16 +486,16 @@ sealed partial class FilesWindow : Window
         progress.Stop();
         WorkPanel.IsVisible = false;
         work = null;
-        if (move && !stopWork.IsCancellationRequested)
-            FileClipboard.Clear();
+        var finished = !stopWork.IsCancellationRequested;
         if (closing)
         {
             Close();
-            return;
+            return finished;
         }
         Refresh(folder == target ? transfer.Created : null);
         if (failure != null || transfer.Errors.Count > 0)
             await Overlay.Tell(move ? "Перенесено не всё" : "Скопировано не всё", failure ?? string.Join('\n', transfer.Errors));
+        return finished;
     }
 
     async Task<(Choice Choice, bool All)> AskConflict(Conflict conflict)

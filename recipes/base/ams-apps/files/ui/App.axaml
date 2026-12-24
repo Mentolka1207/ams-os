@@ -80,8 +80,18 @@
       <Setter Property="Padding" Value="0" />
     </Style>
     <Style Selector="ListBoxItem">
-      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Padding" Value="7,4" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <!-- Сюда упадут файлы, если отпустить кнопку мыши. -->
+    <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Hover}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="ListBox.drop">
+      <Setter Property="Background" Value="{StaticResource Surface}" />
     </Style>
     <Style Selector="local|Icon">
       <Setter Property="Width" Value="18" />
