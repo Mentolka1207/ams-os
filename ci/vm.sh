@@ -845,6 +845,20 @@ sleep 1
 [ -e $home/two.txt ] && [ "$(ls $home/*.txt)" = $home/two.txt ] && ok "отпустить на месте ничего не меняет" || bad "на месте: $(ls $home)"
 close ams-files
 
+# Другой диск: /tmp лежит в памяти.
+as_tester mkdir /tmp/far
+as_tester touch /tmp/far/copy.txt /tmp/far/move.txt
+start ams-files /tmp/far
+wait_for titled far
+as_tester niri msg action maximize-column
+sleep 1
+drag 300 172 90 174 drag-disk
+wait_for test -e $home/Документы/copy.txt && [ -e /tmp/far/copy.txt ] && ok "на другой диск файл копируется" || bad "другой диск: $(ls $home/Документы /tmp/far)"
+sleep 1
+drag 300 200 90 174 drag-shift shift
+wait_for test -e $home/Документы/move.txt && wait_for test ! -e /tmp/far/move.txt && ok "с Shift файл переносится" || bad "перенос: $(ls $home/Документы /tmp/far)"
+close ams-files
+
 start ams-files $home/Картинки/wall.png
 wait_for titled Картинки || bad "папка с картинкой не открылась"
 sleep 1
