@@ -4,7 +4,9 @@ import qs.common
 Rectangle {
     id: root
     property string icon
+    property int iconSize: 18
     property string text
+    property bool bold: false
     property bool active: false
     signal clicked
     signal middleClicked
@@ -22,13 +24,16 @@ Rectangle {
 
         Icon {
             anchors.verticalCenter: parent.verticalCenter
+            visible: root.icon !== ""
             name: root.icon
+            size: root.iconSize
         }
 
         Label {
             anchors.verticalCenter: parent.verticalCenter
             visible: text !== ""
             text: root.text
+            font.bold: root.bold
         }
     }
 

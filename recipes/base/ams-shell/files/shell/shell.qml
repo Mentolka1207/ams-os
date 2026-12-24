@@ -1,3 +1,4 @@
+//@ pragma Env QT_WAYLAND_DISABLE_WINDOWDECORATION = 1
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -35,6 +36,8 @@ ShellRoot {
 
     Notifications {}
 
+    CalculatorWindow {}
+
     // Для проверок и своих сочетаний клавиш: quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state
     IpcHandler {
         target: "shell"
@@ -44,12 +47,23 @@ ShellRoot {
                 layout: Niri.layoutCode,
                 network: Network.icon,
                 volume: Audio.available ? Audio.percent : null,
-                muted: Audio.muted
+                muted: Audio.muted,
+                calendar: Calendar.title,
+                calculator: Calculator.visible ? Calculator.expression : null,
+                calculatorError: Calculator.error,
+                powerError: Power.error
             });
         }
 
         function toggle(name: string): void {
-            Flyouts.toggle(name);
+            if (name === "calculator")
+                Calculator.visible = !Calculator.visible;
+            else
+                Flyouts.toggle(name);
+        }
+
+        function calculate(expression: string): string {
+            return Calculator.format(Calculator.evaluate(expression));
         }
     }
 

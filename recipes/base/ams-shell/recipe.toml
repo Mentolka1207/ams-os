@@ -1,7 +1,7 @@
 [package]
 name = "ams-shell"
 version = "0.1"
-release = 1
+release = 2
 description = "Оболочка AMS: панель, обои, уведомления, экран входа и блокировка"
 license = ["MIT"]
 depends = ["glibc", "bash", "dejavu-fonts", "greetd", "niri", "procps-ng", "quickshell", "systemd"]
@@ -19,18 +19,24 @@ install -d "$share/shaders"
 qsb --glsl "100 es,120,150" -o "$share/shaders/wallpaper.frag.qsb" "$filesdir/src/wallpaper.frag"
 install -Dm644 "$filesdir/ams.kdl" "$share/niri.kdl"
 
-for program in ams-net ams-lockd; do
+for program in ams-net ams-lockd ams-power; do
     $TARGET-gcc $CFLAGS -std=gnu23 -Wall -Wextra -Wno-unused-parameter -Werror \
         -o "$lib/$program" "$filesdir/src/$program.c" $(pkg-config --cflags --libs libsystemd)
 done
 install -m755 -t "$lib" "$filesdir"/{greeter,lock-before-sleep}
 
 install -Dm644 -t "$pkgdir/usr/lib/systemd/user" "$filesdir"/systemd/ams-{shell,lock,lockd}.service
-install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$filesdir/systemd/ams-lock-sleep.service"
+install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$filesdir"/systemd/{ams-lock-sleep.service,ams-power.socket,ams-power@.service}
 # Панель и блокировка начинаются вместе с niri. Отключить: systemctl --user mask ams-shell.
 wants=$pkgdir/usr/lib/systemd/user/niri.service.wants
 install -d "$wants"
 ln -s -t "$wants" ../ams-shell.service ../ams-lockd.service
+
+# Кнопки питания работают и после обновления: preset на установленной системе уже не запускается.
+wants=$pkgdir/usr/lib/systemd/system/sockets.target.wants
+install -d "$wants"
+ln -s -t "$wants" ../ams-power.socket
+install -Dm644 "$filesdir/ams-calculator.desktop" "$pkgdir/usr/share/applications/ams-calculator.desktop"
 
 install -Dm644 "$filesdir/greeter.kdl" "$pkgdir/etc/greetd/niri.kdl"
 install -Dm644 "$filesdir/ams-lock.pam" "$pkgdir/etc/pam.d/ams-lock"

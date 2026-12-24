@@ -1,0 +1,9 @@
+[Unit]
+Description=Просьбы панели выключить или перезагрузить компьютер
+
+[Socket]
+ListenStream=/run/ams-power.sock
+# Подключиться может любой, кому можно, решает ams-power.
+SocketMode=0666
+Accept=yes
+MaxConnections=8

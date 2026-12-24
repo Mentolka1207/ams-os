@@ -82,6 +82,7 @@ id -nG maxim | grep -qw wheel && id -nG maxim | grep -qw audio && [ "$(stat -c %
 login_with() { (sleep 5; echo "$1"; sleep 5) | su -s /usr/bin/bash nobody -c "script -qec 'su maxim -c id' /dev/null" | grep -q 'uid=.*maxim'; }
 login_with пароль && ok "вход по паролю" || bad "вход по паролю"
 login_with неверно && bad "неверный пароль принят" || ok "неверный пароль отвергнут"
+systemctl is-active --quiet ams-power.socket && ok "служба кнопок питания" || bad "ams-power.socket"
 systemctl is-active --quiet iwd systemd-networkd systemd-resolved && ok "службы сети" || bad "службы сети"
 console_on_screen
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 && ok "сеть" || bad "сеть"

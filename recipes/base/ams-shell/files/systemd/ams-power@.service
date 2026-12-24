@@ -1,0 +1,17 @@
+[Unit]
+Description=Выключение и перезагрузка по просьбе панели
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/ams-shell/ams-power
+StandardInput=socket
+StandardError=journal
+RuntimeMaxSec=30
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX

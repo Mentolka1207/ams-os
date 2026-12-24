@@ -3,7 +3,7 @@
 #   ci/vm.sh        консоль с входом под root, выход: poweroff или Ctrl-A X
 #   ci/vm.sh niri   окно с экраном входа и рабочим столом, пароль пользователя tester пишется в терминал
 #   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
-#                   ci/vm.sh test boot, ci/vm.sh test desktop или ci/vm.sh test vmware
+#                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -51,7 +51,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=${2:-all}
-case $part in all | boot | desktop | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in all | boot | desktop | power | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -141,7 +141,7 @@ if wants boot; then
     run_test boot "$test_head$script" -smbios "type=11,value=io.systemd.credential:agetty.autologin=root"
 fi
 
-desktop=$(cat <<'END'
+desktop_head=$(cat <<'END'
 # Клавиатура и снимки экрана снаружи, см. ci/screen.py.
 stty -F /dev/ttyS2 raw -echo
 exec 3<> /dev/ttyS2
@@ -165,7 +165,8 @@ click() {
     [ "$x" -ge 0 ] || x=$((x + w))
     ask click $((x * 32767 / w)) $((y * 32767 / h))
 }
-shell() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state | grep -q "$1"; }
+shell_state() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state; }
+shell() { shell_state | grep -q "$1"; }
 session() { loginctl show-user tester --property=Display --value 2> /dev/null; }
 session_has() { loginctl show-session "$(session)" | grep -qx "$1"; }
 type_password() { ask type ams; ask keys meta_l+spc; ask type gfhjkm; ask keys meta_l+spc; ask keys ret; }
@@ -176,12 +177,14 @@ lock_log() {
     journalctl --no-pager -b -o short-precise --since -70s | grep -vE 'kernel|mod.rt|pam_unix|su\[' | tail -n 60
 }
 lock_pid() { as_tester systemctl --user show ams-lock --property=MainPID --value; }
-
-[ -e /dev/dri/renderD128 ] && ok "видеокарта с ускорением" || bad "нет /dev/dri/renderD128"
 greeter_uid=$(id -u greeter)
-wait_for test -e /run/user/$greeter_uid/ams-greeter-ready && ok "экран входа нарисован" \
+greeter_ready() { wait_for test -e /run/user/$greeter_uid/ams-greeter-ready && sleep 1; }
+END
+)
+desktop=$(cat <<'END'
+[ -e /dev/dri/renderD128 ] && ok "видеокарта с ускорением" || bad "нет /dev/dri/renderD128"
+greeter_ready && ok "экран входа нарисован" \
     || bad "экран входа: $(journalctl --no-pager -b -n 60 SYSLOG_IDENTIFIER=ams-greeter + _SYSTEMD_UNIT=greetd.service)"
-sleep 1
 ask shot greeter
 ask colors 1000
 ask type wrong
@@ -203,7 +206,7 @@ niri validate -c /etc/greetd/niri.kdl 2>&1 | grep -q "config is valid" && ok "н
 [ "$(as_tester fc-match monospace:lang=ru family)" = "DejaVu Sans Mono" ] && ok "шрифт с кириллицей" || bad "шрифт: $(as_tester fc-match monospace)"
 wait_for layer tester ams-panel && wait_for layer tester ams-wallpaper && ok "панель и обои" \
     || bad "слои: $(as_tester niri msg layers) $(journalctl --no-pager -b -n 40 _SYSTEMD_USER_UNIT=ams-shell.service)"
-wait_for shell '"layout":"EN"' && ok "панель знает раскладку" || bad "панель: $(shell .; as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state)"
+wait_for shell '"layout":"EN"' && ok "панель знает раскладку" || bad "панель: $(shell_state)"
 wait_for shell '"network":"ethernet"' && ok "панель видит сеть" || bad "сеть на панели"
 sleep 1
 ask shot desktop-empty
@@ -227,7 +230,7 @@ wait_for shell '"volume":35' && ok "громкость на панели" || bad
 as_tester wpctl set-mute @DEFAULT_AUDIO_SINK@ 1
 wait_for shell '"muted":true' && ok "выключенный звук на панели" || bad "выключенный звук"
 as_tester wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
-for name in network audio; do
+for name in network audio calendar power; do
     as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle $name
     wait_for layer tester ams-flyout && ok "окно $name открывается" || bad "окно $name"
     sleep 1
@@ -236,17 +239,94 @@ for name in network audio; do
     wait_for no_layer tester ams-flyout && ok "окно $name закрывается по Esc" || bad "окно $name не закрылось"
 done
 
-click -35 18
+click -75 18
 wait_for layer tester ams-flyout && ok "щелчок по звуку открывает окно" || bad "щелчок по звуку"
 sleep 1
 click -130 102
 wait_for shell '"volume":7' && ok "ползунок меняет громкость" || bad "ползунок: $(as_tester wpctl get-volume @DEFAULT_AUDIO_SINK@)"
 click 100 300
 wait_for no_layer tester ams-flyout && ok "щелчок мимо закрывает окно" || bad "щелчок мимо окна"
-click -101 18
+click -141 18
 wait_for layer tester ams-flyout && ok "щелчок по сети открывает окно" || bad "щелчок по сети"
 ask keys esc
 wait_for no_layer tester ams-flyout || bad "окно сети не закрылось"
+
+# Календарь: щелчок по часам, листание клавишами и щелчком по стрелке, при новом открытии снова текущий месяц.
+months=(Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь)
+month() { local n=$(($(date +%Y) * 12 + 10#$(date +%m) - 1 + $1)); echo "\"calendar\":\"${months[n % 12]} $((n / 12))\""; }
+screen_width=$(as_tester niri msg --json focused-output | sed 's/.*"logical":{[^}]*"width":\([0-9]*\).*/\1/')
+click $((screen_width / 2)) 18
+wait_for layer tester ams-flyout && wait_for shell "$(month 0)" && ok "щелчок по часам открывает календарь" || bad "календарь: $(shell_state)"
+sleep 1
+ask keys left
+wait_for shell "$(month -1)" && ok "клавиша влево: прошлый месяц" || bad "прошлый месяц: $(shell_state)"
+ask keys right
+ask keys right
+wait_for shell "$(month 1)" && ok "клавиша вправо: следующий месяц" || bad "следующий месяц: $(shell_state)"
+click $((screen_width / 2 + 136)) 74
+wait_for shell "$(month 2)" && ok "стрелка листает месяц" || bad "стрелка: $(shell_state)"
+ask shot flyout-calendar-next
+ask keys esc
+wait_for no_layer tester ams-flyout && wait_for shell "$(month 0)" && ok "календарь вернулся к текущему месяцу" || bad "календарь: $(shell_state)"
+
+# Калькулятор: сначала счёт, потом окно с настоящими клавишами в обеих раскладках.
+calculate() {
+    local got
+    got=$(as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell calculate "$1")
+    [ "$got" = "$2" ] && ok "$1 = $2" || bad "$1 = $got, а не $2"
+}
+calculate "0,1+0,2" "0,3"
+calculate "0,3−0,1×3" "0"
+calculate "2+2×2" "6"
+calculate "(2+2)×2" "8"
+calculate "2(3+4" "14"
+calculate "8÷2÷2" "2"
+calculate "10−4−3" "3"
+calculate "−5×−2" "10"
+calculate "200+10%" "220"
+calculate "200−10%" "180"
+calculate "50×10%" "5"
+calculate "1÷3" "0,333333333333333"
+calculate "123456789×1000000" "123456789000000"
+calculate "1,5e+21×2" "3e+21"
+calculate "5÷0" "Infinity"
+calculate "1÷(5÷0)" "Infinity"
+calculate "2+" "NaN"
+calculate "2)" "NaN"
+calculate "1,2,3" "NaN"
+calculator() { as_tester niri msg windows | grep -q 'Title: "Калькулятор"'; }
+no_calculator() { ! calculator; }
+click -181 18
+wait_for calculator && ok "кнопка открывает калькулятор" || bad "калькулятор: $(as_tester niri msg windows)"
+as_tester niri msg windows | grep -A3 'Title: "Калькулятор"' | grep -q "Is floating: yes" && ok "калькулятор поверх окон" || bad "калькулятор: $(as_tester niri msg windows)"
+sleep 1
+ask type 7/2
+wait_for shell '"calculator":"7÷2"' && ok "набор с клавиатуры" || bad "набор: $(shell_state)"
+ask shot calculator
+ask keys ret
+wait_for shell '"calculator":"3,5"' && ok "Enter считает" || bad "Enter: $(shell_state)"
+ask keys meta_l+spc
+for key in 9 kp_divide 2 kp_enter; do ask keys $key; done
+wait_for shell '"calculator":"4,5"' && ok "цифровой блок в русской раскладке" || bad "цифровой блок: $(shell_state)"
+ask keys meta_l+spc
+for key in backspace 5 slash 0 ret; do ask keys $key; done
+wait_for shell '"calculatorError":"На ноль' && ok "деление на ноль объясняется" || bad "деление на ноль: $(shell_state)"
+ask shot calculator-error
+# Кнопки: C 7 ÷ 2 =
+for key in "-106 207" "-106 259" "106 259" "-35 362" "0 465"; do click $((screen_width / 2 + ${key% *})) ${key#* }; done
+wait_for shell '"calculator":"3,5"' && ok "кнопки калькулятора" || bad "кнопки калькулятора: $(shell_state)"
+ask shot calculator-result
+ask keys esc
+wait_for no_calculator && ok "калькулятор закрывается по Esc" || bad "калькулятор не закрылся"
+$(sed -n 's/^Exec=/as_tester /p' /usr/share/applications/ams-calculator.desktop)
+wait_for calculator && ok "калькулятор из меню программ" || bad "калькулятор из меню"
+sleep 1
+ask keys meta_l+q
+wait_for no_calculator && shell '"calculator":null' && ok "Win+Q закрывает калькулятор" || bad "Win+Q: $(shell_state)"
+click -181 18
+wait_for calculator && ok "после Win+Q калькулятор открывается снова" || bad "калькулятор больше не открывается"
+click -181 18
+wait_for no_calculator || bad "кнопка не закрыла калькулятор"
 
 notify() {
     as_tester busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications \
@@ -325,22 +405,75 @@ check_units
 finish
 END
 )
-if wants desktop; then
-    echo "Экран входа, рабочий стол и блокировка"
+# Кнопки питания. Выключение ненадолго задерживает systemd-inhibit, чтобы проверка успела записать результат:
+# сама машина выключается и после неё, поэтому важно увидеть, что начала это именно кнопка.
+power=$(cat <<'END'
+greeter_ready || bad "нет экрана входа"
+type_password
+wait_for layer tester ams-panel && ok "вход" || bad "сеанс не начался"
+sleep 1
+stopping() { busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown | grep -q true; }
+helper_log() { journalctl --no-pager -b -o cat -t ams-power; }
+
+su -s /usr/bin/bash nobody -c "curl -s --http0.9 -m 5 --unix-socket /run/ams-power.sock http://localhost/" > /dev/null
+wait_for eval 'helper_log | grep -q "отказ: пользователь 65534"' && ok "чужому пользователю отказано" || bad "отказ: $(helper_log)"
+
+systemd-inhibit --what=shutdown --mode=block --who=проверка --why=проверка sleep 1000 &
+blocker=$!
+sleep 1
+click -26 18
+wait_for layer tester ams-flyout && ok "щелчок открывает окно питания" || bad "окно питания"
+sleep 1
+click -138 $row
+wait_for eval 'helper_log | grep -q "$method: "' && ! stopping && ok "запрет другой программы действует" || bad "запрет: $(helper_log)"
+wait_for shell '"powerError":"Не получилось' && ok "панель объясняет отказ" || bad "отказ на панели: $(shell_state)"
+ask shot power-refused
+kill $(pgrep -P $blocker) $blocker
+sleep 1
+
+systemd-inhibit --what=shutdown --mode=delay --who=проверка --why=проверка sleep 1000 &
+sleep 1
+stopping && bad "выключение началось раньше щелчка"
+click -138 $row
+wait_for stopping && helper_log | grep -q "$method по просьбе пользователя $(id -u tester)" && ok "кнопка сработала: $method" || bad "кнопка: $(helper_log)"
+finish
+END
+)
+
+# run_desktop <имя журнала> <скрипт>
+run_desktop() {
     cp "$ovmf_vars" "$tmp/vars.fd"
+    rm -rf "$tmp/screen" "$tmp"/{port,qmp}.sock
     mkdir -p out/logs "$tmp/screen"
     # Окно QEMU рисуется на виртуальном экране, настоящий не нужен. Снимки берутся с него же.
     # Без WAYLAND_DISPLAY: в WSL окно открылось бы на рабочем столе Windows.
     wrapper=(env -u WAYLAND_DISPLAY GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1440x1000x24 -fbdir $tmp/screen")
     python3 ci/screen.py "$tmp/port.sock" "$tmp/qmp.sock" "$tmp/screen/Xvfb_screen0" out/logs &
-    screen=$!
-    run_test desktop "$test_head$desktop" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
+    local screen=$!
+    run_test "$1" "$test_head$desktop_head
+$2" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
         -chardev "socket,id=port,path=$tmp/port.sock,server=on,wait=off" -serial chardev:port \
         -qmp "unix:$tmp/qmp.sock,server=on,wait=off" \
         -audiodev none,id=audio -device ich9-intel-hda -device hda-output,audiodev=audio
     kill "$screen" 2> /dev/null || true
     wrapper=()
+}
+
+if wants desktop; then
+    echo "Экран входа, рабочий стол и блокировка"
+    run_desktop desktop "$desktop"
     echo "Снимки: out/logs/{greeter,desktop,lock}.png"
+fi
+
+if wants power; then
+    # Последнее слово ядра показывает, выключилась машина или пошла на перезагрузку.
+    for action in "reboot 95 RebootWithFlags Restarting" "poweroff 141 PowerOffWithFlags Power"; do
+        read -r name row method last <<< "$action"
+        echo "Кнопка питания: $name"
+        run_desktop "power-$name" "row=$row method=$method
+$power"
+        grep -aq "reboot: $last" "out/logs/power-$name.log" || { echo "ОШИБКА: после $name нет строки «reboot: $last»" >&2; exit 1; }
+    done
 fi
 
 wants vmware || exit 0

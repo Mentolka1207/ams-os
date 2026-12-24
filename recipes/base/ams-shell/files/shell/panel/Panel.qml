@@ -10,10 +10,12 @@ PanelWindow {
     color: Theme.surface
     WlrLayershell.namespace: "ams-panel"
 
-    Label {
+    PanelButton {
         anchors.centerIn: parent
         text: Time.shortDate + "   " + Time.time
-        font.bold: true
+        bold: true
+        active: calendar.visible
+        onClicked: Flyouts.toggle("calendar", root.screen)
     }
 
     Row {
@@ -22,6 +24,12 @@ PanelWindow {
 
         LayoutBadge {
             anchors.verticalCenter: parent.verticalCenter
+        }
+
+        PanelButton {
+            icon: "calculator"
+            active: Calculator.visible
+            onClicked: Calculator.visible = !Calculator.visible
         }
 
         PanelButton {
@@ -38,6 +46,12 @@ PanelWindow {
             onScrolled: steps => Audio.change(steps * 0.05)
             onMiddleClicked: Audio.toggleMute()
         }
+
+        PanelButton {
+            icon: "power"
+            active: power.visible
+            onClicked: Flyouts.toggle("power", root.screen)
+        }
     }
 
     NetworkFlyout {
@@ -49,6 +63,18 @@ PanelWindow {
     AudioFlyout {
         id: audio
         name: "audio"
+        screen: root.screen
+    }
+
+    CalendarFlyout {
+        id: calendar
+        name: "calendar"
+        screen: root.screen
+    }
+
+    PowerFlyout {
+        id: power
+        name: "power"
         screen: root.screen
     }
 }
