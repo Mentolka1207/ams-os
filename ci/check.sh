@@ -86,6 +86,10 @@ step "Подключение к Wi-Fi на подставной службе iwd
 dbus-run-session -- python3 ci/net-test.py /usr/lib/ams-shell/ams-net \
     bwrap --ro-bind "$image" / --proc /proc --dev /dev --bind /tmp /tmp
 
+step "Сопряжение Bluetooth на подставной службе BlueZ"
+dbus-run-session -- python3 ci/bt-test.py /usr/lib/ams-shell/ams-bt \
+    bwrap --ro-bind "$image" / --proc /proc --dev /dev --bind /tmp /tmp
+
 step "Загрузочный диск"
 ci/image.sh image --force build
 ls -sh out/image/ams.raw

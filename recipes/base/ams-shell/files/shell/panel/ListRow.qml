@@ -7,7 +7,9 @@ Rectangle {
     property string text
     property string note
     property bool active: false
+    property bool removable: false
     signal clicked
+    signal removed
 
     width: parent?.width ?? 0
     height: 36
@@ -34,7 +36,7 @@ Rectangle {
 
     Label {
         id: note
-        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+        anchors { right: parent.right; rightMargin: root.removable ? 36 : 10; verticalCenter: parent.verticalCenter }
         text: root.note
         color: root.active ? Theme.accent : Theme.muted
         font.pixelSize: Theme.smallSize
@@ -45,5 +47,27 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         onClicked: root.clicked()
+    }
+
+    Rectangle {
+        visible: root.removable
+        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+        width: 24
+        height: 24
+        radius: 12
+        color: removeMouse.containsMouse ? Theme.line : "transparent"
+
+        Icon {
+            anchors.centerIn: parent
+            name: "close"
+            size: 12
+        }
+
+        MouseArea {
+            id: removeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: root.removed()
+        }
     }
 }

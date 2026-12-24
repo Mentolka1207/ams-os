@@ -1,0 +1,45 @@
+[package]
+name = "upower"
+version = "1.91.5"
+release = 1
+description = "Заряд батареи: служба UPower и команда upower"
+url = "https://upower.freedesktop.org/"
+license = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
+depends = ["glibc", "glib2", "libgudev", "systemd"]
+makedepends = ["cross-gcc"]
+backup = ["etc/UPower/UPower.conf"]
+
+[[source]]
+git = "https://gitlab.freedesktop.org/upower/upower"
+tag = "v1.91.5"
+commit = "233615a1505166ef4a28c959836fe8c7781f5697"
+
+[build]
+script = '''
+cd "$name-v$version"
+# Программы на Python из пакета glib2: на хосте их нет.
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+gdbus-codegen = '/sysroot/usr/bin/gdbus-codegen'
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+END
+# Без polkit менять настройки службы может только root, читать заряд может каждый.
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --sbindir=bin --libdir=lib \
+    --libexecdir=lib/upower --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
+    -D polkit=disabled -D idevice=disabled -D introspection=disabled -D man=false -D gtk-doc=false -D installed_tests=false \
+    -D os_backend=linux -D udevrulesdir=/usr/lib/udev/rules.d -D udevhwdbdir=/usr/lib/udev/hwdb.d \
+    -D historydir=/var/lib/upower -D statedir=/var/lib/upower \
+    -D systemdsystemunitdir=/usr/lib/systemd/system -D zshcompletiondir=no
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# При 2% UPower сама усыпляет компьютер. Сна с записью на диск в AMS нет, и обычный сон кончился бы разрядом
+# до нуля, поэтому компьютер выключается как по кнопке.
+sed -i 's/^CriticalPowerAction=Auto$/CriticalPowerAction=PowerOff/' "$pkgdir/etc/UPower/UPower.conf"
+grep -qx CriticalPowerAction=PowerOff "$pkgdir/etc/UPower/UPower.conf"
+# Каталог для истории заряда создаёт сама служба.
+rm -r "$pkgdir/var"
+# Служба следит за зарядом, даже если никто не вошёл. preset на установленной системе уже не запускается.
+wants=$pkgdir/usr/lib/systemd/system/graphical.target.wants
+install -d "$wants"
+ln -s -t "$wants" ../upower.service
+'''

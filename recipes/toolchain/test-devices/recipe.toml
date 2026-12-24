@@ -1,0 +1,57 @@
+[package]
+name = "test-devices"
+version = "7.4"
+release = 1
+description = "Имитация батареи, яркости и адаптеров Bluetooth для ci/vm.sh, в систему не попадает"
+license = ["GPL-2.0-only", "LGPL-2.1-or-later"]
+bootstrap = true
+makedepends = ["cross-gcc", "linux", "glibc", "glib2", "dbus", "readline", "systemd", "alsa-lib"]
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz"
+sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
+
+[[source]]
+url = "https://cdn.kernel.org/pub/linux/bluetooth/bluez-5.88.tar.xz"
+sha256 = "6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3"
+
+[build]
+script = '''
+out=$pkgdir/tools/share/$name
+install -d "$out"
+
+# Модули собираются так же, как в nvidia-open: под то же ядро, что в пакете linux.
+modules=$(echo /sysroot/usr/lib/modules/*)
+release=${modules##*/}
+export KBUILD_BUILD_TIMESTAMP="$(date -u -d @$SOURCE_DATE_EPOCH)"
+export KBUILD_BUILD_USER=ams KBUILD_BUILD_HOST=ams KBUILD_BUILD_VERSION=1
+kernel=(ARCH=x86 CROSS_COMPILE=$TARGET- HOSTRUSTC=rustc-1.85 RUSTC=rustc-1.85 RUSTDOC=rustdoc-1.85
+    RUSTFMT=/usr/lib/rust-1.85/bin/rustfmt BINDGEN=bindgen-0.71 RUST_LIB_SRC=$(echo /usr/src/rustc-1.85*/library))
+cd "$srcdir"/linux-*
+scripts/extract-ikconfig "$modules/vmlinuz" > .config
+make "${kernel[@]}" olddefconfig
+make -j$JOBS "${kernel[@]}" modules_prepare
+[ "$(make -s "${kernel[@]}" kernelrelease)" = "$release" ]
+zstd -q -d "$modules/symvers.zst" -o Module.symvers
+tree=$PWD
+mkdir "$srcdir/modules"
+cd "$srcdir/modules"
+cp "$tree"/drivers/power/supply/test_power.c "$tree"/drivers/bluetooth/hci_vhci.c "$filesdir"/ams_test_backlight.c .
+# Ёмкость как у настоящей батареи, 5000 мА·ч: по долям микроватта UPower время не считает.
+sed -i -e 's/^\tcase POWER_SUPPLY_PROP_CAPACITY:$/&\n\t\tval->intval = battery_capacity;\n\t\tbreak;/' \
+    -e '/^\tcase POWER_SUPPLY_PROP_CHARGE_NOW:$/{n;s/battery_capacity/battery_capacity * 50000/}' \
+    -e 's/val->intval = 100;/val->intval = 5000000;/' test_power.c
+[ "$(grep -cE 'battery_capacity \* 50000|= 5000000' test_power.c)" = 2 ]
+echo 'obj-m := test_power.o hci_vhci.o ams_test_backlight.o' > Makefile
+make -j$JOBS "${kernel[@]}" -C "$tree" M="$PWD" modules
+$TARGET-strip --strip-debug ./*.ko
+install -m644 -t "$out" ./*.ko
+
+# btvirt из BlueZ: два адаптера, которые слышат друг друга.
+cd "$srcdir"/bluez-*
+export PKG_CONFIG_LIBDIR=/sysroot/usr/lib/pkgconfig:/sysroot/usr/share/pkgconfig PKG_CONFIG_SYSROOT_DIR=/sysroot
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-manpages --disable-cups --disable-obex \
+    --disable-udev --disable-systemd --disable-client --disable-monitor --enable-testing
+make -j$JOBS emulator/btvirt
+install -m755 emulator/btvirt "$out/btvirt"
+'''

@@ -1,10 +1,10 @@
 [package]
 name = "ams-shell"
-version = "0.11"
+version = "0.12"
 release = 1
 description = "Оболочка AMS: панель, обои, уведомления, экран входа и блокировка"
 license = ["MIT"]
-depends = ["glibc", "bash", "dejavu-fonts", "greetd", "niri", "procps-ng", "quickshell", "systemd"]
+depends = ["glibc", "bash", "dejavu-fonts", "greetd", "niri", "procps-ng", "quickshell", "systemd", "upower"]
 makedepends = ["cross-gcc", "qt-host"]
 backup = ["etc/greetd/niri.kdl", "etc/pam.d/ams-lock"]
 
@@ -19,7 +19,7 @@ install -d "$share/shaders"
 qsb --glsl "100 es,120,150" -o "$share/shaders/wallpaper.frag.qsb" "$filesdir/src/wallpaper.frag"
 install -Dm644 "$filesdir/ams.kdl" "$share/niri.kdl"
 
-for program in ams-net ams-lockd ams-power; do
+for program in ams-net ams-bt ams-backlight ams-lockd ams-power; do
     $TARGET-gcc $CFLAGS -std=gnu23 -Wall -Wextra -Wno-unused-parameter -Werror \
         -o "$lib/$program" "$filesdir/src/$program.c" $(pkg-config --cflags --libs libsystemd)
 done

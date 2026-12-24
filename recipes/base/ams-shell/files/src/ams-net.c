@@ -7,17 +7,11 @@
 //   {"type":"result","ok":true|false}     чем кончилось подключение
 // Читает из stdin команды: scan, connect <путь сети>, disconnect, password <пароль>, cancel.
 // Пароль идёт через stdin, а не через аргументы: аргументы видны всем пользователям.
-#include <errno.h>
 #include <poll.h>
-#include <stdarg.h>
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
 
 #include <systemd/sd-bus.h>
-#include <systemd/sd-event.h>
+
+#include "helper.h"
 
 #define IWD "net.connman.iwd"
 #define AGENT_PATH "/org/ams/shell/agent"
@@ -35,22 +29,6 @@ static sd_event_source *refresh_timer;
 static sd_bus_message *password_request;
 static char station[256];
 static bool agent_registered;
-
-static void put_string(const char *s) {
-    putchar('"');
-    for (; *s; s++) {
-        unsigned char c = (unsigned char)*s;
-        if (c == '"' || c == '\\')
-            printf("\\%c", c);
-        else if (c < 0x20)
-            printf("\\u%04x", c);
-        else
-            putchar(c);
-    }
-    putchar('"');
-}
-
-static void copy(char *to, size_t size, const char *from) { snprintf(to, size, "%s", from ? from : ""); }
 
 // Вызов без автозапуска: если iwd или networkd не работает, будить их панель не должна.
 static int call(const char *service, const char *path, const char *interface, const char *method,
@@ -314,41 +292,13 @@ static void run_command(char *line) {
                                  on_change, NULL, "");
 }
 
-static int on_input(sd_event_source *source, int fd, uint32_t revents, void *userdata) {
-    static char buffer[1024];
-    static size_t used;
-    ssize_t got = read(fd, buffer + used, sizeof buffer - 1 - used);
-    // Панель закрылась.
-    if (got <= 0)
-        return sd_event_exit(event, 0);
-    used += (size_t)got;
-    char *end;
-    while ((end = memchr(buffer, '\n', used))) {
-        *end = 0;
-        run_command(buffer);
-        used -= (size_t)(end + 1 - buffer);
-        memmove(buffer, end + 1, used);
-    }
-    if (used == sizeof buffer - 1)
-        used = 0;
-    explicit_bzero(buffer + used, sizeof buffer - used);
-    return 0;
-}
-
-static void check(int r, const char *what) {
-    if (r < 0) {
-        fprintf(stderr, "%s: %s\n", what, strerror(-r));
-        exit(EXIT_FAILURE);
-    }
-}
-
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     check(sd_event_default(&event), "цикл событий");
     check(sd_bus_open_system(&bus), "системная шина D-Bus");
     check(sd_bus_attach_event(bus, event, 0), "D-Bus");
     check(sd_event_add_time(event, &refresh_timer, CLOCK_MONOTONIC, 0, 0, refresh, NULL), "таймер");
-    check(sd_event_add_io(event, NULL, STDIN_FILENO, POLLIN, on_input, NULL), "stdin");
+    check(sd_event_add_io(event, NULL, STDIN_FILENO, POLLIN, on_input, run_command), "stdin");
     check(sd_bus_add_object_vtable(bus, NULL, AGENT_PATH, IWD ".Agent", agent, NULL), "агент iwd");
     check(sd_bus_add_match(bus, NULL, "type='signal',sender='org.freedesktop.network1'", on_change, NULL), "networkd");
     check(sd_bus_add_match(bus, NULL, "type='signal',sender='" IWD "'", on_change, NULL), "iwd");

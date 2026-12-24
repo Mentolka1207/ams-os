@@ -1,0 +1,28 @@
+[package]
+name = "libgudev"
+version = "238"
+release = 1
+description = "Устройства udev для программ на GLib, нужна UPower"
+url = "https://gitlab.gnome.org/GNOME/libgudev"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "glib2", "systemd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://download.gnome.org/sources/libgudev/238/libgudev-238.tar.xz"
+sha256 = "61266ab1afc9d73dbc60a8b2af73e99d2fdff47d99544d085760e4fa667b5dd1"
+
+[build]
+script = '''
+cd "$name-$version"
+# Программы на Python из пакета glib2: на хосте их нет.
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+END
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D tests=disabled -D introspection=disabled -D vapi=disabled -D gtk_doc=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -3,7 +3,8 @@
 #   ci/vm.sh        консоль с входом под root, выход: poweroff или Ctrl-A X
 #   ci/vm.sh niri   окно с экраном входа и рабочим столом, пароль пользователя tester пишется в терминал
 #   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
-#                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания) или vmware
+#                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
+#                   devices (яркость, батарея и Bluetooth на имитации) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -51,7 +52,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=${2:-all}
-case $part in all | boot | desktop | power | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in all | boot | desktop | power | devices | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -177,6 +178,11 @@ lock_log() {
     journalctl --no-pager -b -o short-precise --since -70s | grep -vE 'kernel|mod.rt|pam_unix|su\[' | tail -n 60
 }
 lock_pid() { as_tester systemctl --user show ams-lock --property=MainPID --value; }
+check_qml() {
+    local complaints
+    complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader|binding loop' | grep -v 'нет.jpg' | sort -u | head -n 20)
+    [ -z "$complaints" ] && ok "оболочка работает без ошибок QML" || bad "ошибки QML: $complaints"
+}
 greeter_uid=$(id -u greeter)
 greeter_ready() { wait_for test -e /run/user/$greeter_uid/ams-greeter-ready && sleep 1; }
 END
@@ -455,8 +461,7 @@ session_has LockedHint=no && ok "0 отключает блокировку бе�
 
 failed=$(as_tester systemctl --user --failed --no-legend --plain --no-pager)
 [ -z "$failed" ] && ok "в сеансе упавших служб нет" || { bad "$failed"; journalctl --no-pager -b _UID=$(id -u tester) -n 40; }
-complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader' | grep -v 'нет.jpg' | sort -u | head -n 20)
-[ -z "$complaints" ] && ok "оболочка работает без ошибок QML" || bad "ошибки QML: $complaints"
+check_qml
 rm -f /run/user/$greeter_uid/ams-greeter-ready
 as_tester niri msg action quit --skip-confirmation 2> /dev/null
 wait_for test -e /run/user/$greeter_uid/ams-greeter-ready && ok "после выхода возвращается экран входа" || bad "экран входа не вернулся"
@@ -499,8 +504,99 @@ finish
 END
 )
 
-# run_desktop <имя журнала> <скрипт>
+# Яркость, батарея и Bluetooth: ядру их даёт recipes/toolchain/test-devices, остальное настоящее.
+devices=$(cat <<'END'
+toggle() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle "$1"; sleep 1; }
+close_flyout() { ask keys esc; wait_for no_layer tester ams-flyout || bad "окно не закрылось"; }
+greeter_ready || bad "нет экрана входа"
+type_password
+wait_for layer tester ams-panel && ok "вход" || bad "сеанс не начался"
+wait_for shell '"backlight":null,"battery":null,"bluetooth":null' && ok "без устройств лишних кнопок нет" || bad "панель: $(shell_state)"
+dir=/run/devices
+mkdir $dir
+tar -C $dir -xf /dev/disk/by-id/virtio-test-devices || bad "нет диска с имитацией"
+modprobe bluetooth
+
+insmod $dir/ams_test_backlight.ko
+raw() { cat /sys/class/backlight/ams_test/brightness; }
+raw_is() { [ "$(raw)" = "$1" ]; }
+wait_for shell '"backlight":100' && ok "панель нашла экран с яркостью" || bad "яркость: $(shell_state)"
+press() { echo "$1" > /sys/module/ams_test_backlight/parameters/press; }
+sleep 1
+press 224
+wait_for raw_is 890 && wait_for shell '"backlight":95' && ok "клавиша Fn убавляет яркость" || bad "клавиша темнее: $(raw) $(journalctl --no-pager -b -n 20 _UID=$(id -u tester))"
+press 225
+wait_for raw_is 937 && wait_for shell '"backlight":100' && ok "клавиша Fn прибавляет яркость" || bad "клавиша ярче: $(raw)"
+echo 300 > /sys/class/backlight/ams_test/brightness
+wait_for shell '"backlight":32' && ok "чужое изменение яркости видно" || bad "чужое изменение: $(shell_state)"
+toggle backlight
+click -130 102
+wait_for shell '"backlight":7' && [ "$(raw)" -gt 650 ] && ok "ползунок меняет яркость" || bad "ползунок: $(raw) $(shell_state)"
+click -291 102
+wait_for shell '"backlight":1,' && raw_is 9 && ok "до полной темноты не доходит" || bad "наименьшая яркость: $(raw)"
+click -130 102
+ask shot flyout-backlight
+close_flyout
+su -s /usr/bin/bash nobody -c "/usr/lib/ams-shell/ams-backlight -5" 2>&1 | grep -q . && ok "чужому пользователю яркость не меняют" || bad "яркость поменял nobody"
+
+battery() { echo "$2" > /sys/module/test_power/parameters/battery_$1; }
+insmod $dir/test_power.ko ac_online=off battery_status=discharging battery_capacity=64 battery_voltage=15000000 battery_current=1000000
+wait_for shell '"battery":"64% Работает от батареи' && ok "панель видит батарею: $(shell_state | grep -o '"battery":"[^"]*"')" || bad "батарея: $(shell_state) $(upower -d)"
+wait_for shell '"battery":"64% Работает от батареи. Хватит на 3 ч' && ok "время до разряда" || bad "время: $(upower -d)"
+toggle battery
+ask shot flyout-battery
+close_flyout
+echo on > /sys/module/test_power/parameters/ac_online
+battery status charging
+wait_for shell 'Заряжается. До полного заряда 1 ч' && ok "время до полного заряда: $(shell_state | grep -o '"battery":"[^"]*"')" || bad "зарядка: $(shell_state) $(upower -d)"
+toggle battery
+ask shot flyout-battery-charging
+close_flyout
+battery status not-charging
+wait_for shell '"battery":"64% От сети, не заряжается' && ok "зарядка приостановлена" || bad "без зарядки: $(shell_state)"
+battery capacity 100
+battery status full
+wait_for shell '"battery":"100% Заряжена полностью' && ok "батарея полная" || bad "полная: $(shell_state)"
+no_layer tester ams-notifications || bad "лишнее предупреждение"
+echo off > /sys/module/test_power/parameters/ac_online
+battery capacity 15
+battery status discharging
+wait_for shell '"battery":"15%' && wait_for layer tester ams-notifications && ok "предупреждение о разряде" || bad "предупреждение: $(shell_state)"
+sleep 1
+ask shot battery-low
+battery capacity 4
+wait_for shell '"battery":"4%' || bad "4%: $(shell_state)"
+sleep 1
+ask shot battery-critical
+echo on > /sys/module/test_power/parameters/ac_online
+battery capacity 80
+battery status charging
+wait_for shell '"battery":"80% Заряжается' || bad "80%: $(shell_state)"
+
+# Два адаптера слышат друг друга: hci0 у панели, hci1 изображает наушники с кнопкой «да».
+insmod $dir/hci_vhci.ko
+$dir/btvirt -l2 > /run/btvirt.log 2>&1 &
+wait_for test -e /sys/class/bluetooth/hci1 || bad "нет адаптеров: $(cat /run/btvirt.log)"
+wait_for shell '"bluetooth":"bluetooth"' && ok "адаптер появился на панели" || bad "Bluetooth: $(shell_state) $(journalctl --no-pager -b -u bluetooth -n 20)"
+mkfifo /run/peer
+bluetoothctl --agent DisplayYesNo < /run/peer > /run/peer.log 2>&1 &
+exec 4> /run/peer
+sleep 1
+second=$(busctl get-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Address | cut -d'"' -f2)
+for line in "select $second" "system-alias Наушники" "default-agent" "pairable on" "discoverable on"; do echo "$line" >&4; sleep 0.5; done
+toggle bluetooth
+wait_for shell '"bluetoothDevices":\["Наушники"' && ok "поиск нашёл устройство" || bad "поиск: $(shell_state) $(cat /run/peer.log)"
+sleep 1
+ask shot flyout-bluetooth
+check_qml
+finish
+END
+)
+
+# run_desktop <имя журнала> <скрипт> [параметры QEMU]
 run_desktop() {
+    local log=$1 script=$2
+    shift 2
     cp "$ovmf_vars" "$tmp/vars.fd"
     rm -rf "$tmp/screen" "$tmp"/{port,qmp}.sock
     mkdir -p out/logs "$tmp/screen"
@@ -509,8 +605,8 @@ run_desktop() {
     wrapper=(env -u WAYLAND_DISPLAY GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1440x1000x24 -fbdir $tmp/screen")
     python3 ci/screen.py "$tmp/port.sock" "$tmp/qmp.sock" "$tmp/screen/Xvfb_screen0" out/logs &
     local screen=$!
-    run_test "$1" "$test_head$desktop_head
-$2" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
+    run_test "$log" "$test_head$desktop_head
+$script" "$@" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
         -chardev "socket,id=port,path=$tmp/port.sock,server=on,wait=off" -serial chardev:port \
         -qmp "unix:$tmp/qmp.sock,server=on,wait=off" \
         -audiodev none,id=audio -device ich9-intel-hda -device hda-output,audiodev=audio
@@ -533,6 +629,18 @@ if wants power; then
 $power"
         grep -aq "reboot: $last" "out/logs/power-$name.log" || { echo "ОШИБКА: после $name нет строки «reboot: $last»" >&2; exit 1; }
     done
+fi
+
+if wants devices; then
+    echo "Яркость, батарея и Bluetooth"
+    cargo build --quiet --locked --release --manifest-path tools/forge/Cargo.toml
+    tools/forge/target/release/forge build test-devices > /dev/null
+    package=$(ls -t "out/bootstrap/$(uname -m)"/test-devices-[0-9]*.pkg.tar.zst | head -n 1)
+    mkdir "$tmp/devices"
+    bsdtar -xf "$package" -C "$tmp/devices" --strip-components 3 tools/share/test-devices
+    tar -C "$tmp/devices" -cf "$tmp/devices.tar" .
+    run_desktop devices "$devices" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/devices.tar" \
+        -device virtio-blk-pci,drive=devices,serial=test-devices
 fi
 
 wants vmware || exit 0

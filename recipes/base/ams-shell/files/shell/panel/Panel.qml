@@ -33,9 +33,25 @@ PanelWindow {
         }
 
         PanelButton {
+            visible: Bluetooth.adapter !== null
+            icon: Bluetooth.icon
+            active: bluetooth.visible
+            onClicked: Flyouts.toggle("bluetooth", root.screen)
+        }
+
+        PanelButton {
             icon: Network.icon
             active: network.visible
             onClicked: Flyouts.toggle("network", root.screen)
+        }
+
+        PanelButton {
+            visible: Backlight.available
+            icon: "brightness"
+            text: Backlight.percent + "%"
+            active: backlight.visible
+            onClicked: Flyouts.toggle("backlight", root.screen)
+            onScrolled: steps => Backlight.set(Backlight.percent + steps * 5)
         }
 
         PanelButton {
@@ -48,6 +64,14 @@ PanelWindow {
         }
 
         PanelButton {
+            visible: Battery.available
+            icon: Battery.icon
+            text: Battery.percent + "%"
+            active: battery.visible
+            onClicked: Flyouts.toggle("battery", root.screen)
+        }
+
+        PanelButton {
             icon: "power"
             active: power.visible
             onClicked: Flyouts.toggle("power", root.screen)
@@ -57,6 +81,24 @@ PanelWindow {
     NetworkFlyout {
         id: network
         name: "network"
+        screen: root.screen
+    }
+
+    BluetoothFlyout {
+        id: bluetooth
+        name: "bluetooth"
+        screen: root.screen
+    }
+
+    BacklightFlyout {
+        id: backlight
+        name: "backlight"
+        screen: root.screen
+    }
+
+    BatteryFlyout {
+        id: battery
+        name: "battery"
         screen: root.screen
     }
 
