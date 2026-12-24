@@ -105,11 +105,11 @@ impl Source {
         );
         let file = self.file_name();
         ensure!(
-            !file.starts_with(['.', '-'])
+            !file.starts_with(['.', '-', '~'])
                 && file.len() > 1
                 && file
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c)),
+                    .all(|c| c.is_ascii_alphanumeric() || "._+-~".contains(c)),
             "из адреса не получается имя файла: {url}"
         );
         let (field, value, length) = match self {

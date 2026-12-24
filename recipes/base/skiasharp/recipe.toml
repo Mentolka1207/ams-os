@@ -1,0 +1,39 @@
+[package]
+name = "skiasharp"
+version = "3.119.4"
+release = 1
+description = "Skia: рисование окон программ на Avalonia"
+url = "https://github.com/mono/SkiaSharp"
+license = ["BSD-3-Clause"]
+depends = ["glibc", "gcc-libs", "expat", "fontconfig", "freetype", "libjpeg-turbo", "libpng", "libwebp", "zlib"]
+makedepends = ["cross-gcc", "gn"]
+
+# Коммит из SkiaSharp v3.119.4, externals/skia: версия должна совпадать с пакетом SkiaSharp из ams-apps.
+[[source]]
+url = "https://github.com/mono/skia/archive/7dbfc07dd33181f84e0958afb7ee805c6c769f0b.tar.gz"
+sha256 = "5265180696746618c344acda2916c9ad1022a0313289018197876cf2612743a9"
+
+[build]
+script = '''
+cd skia-*
+# Выключено то, что Avalonia не вызывает: Vulkan, X11, PDF, анимации Lottie, RAW и GIF. Библиотеки берутся из AMS.
+# Skia ищет freetype в /usr/include хоста.
+sed -i 's|"/usr/include/freetype2"|"/sysroot/usr/include/freetype2"|' third_party/freetype2/BUILD.gn
+# Обёртки над модулями анимации не компонуются без самих модулей.
+sed -i -E '/(skottie_animation|skresources_resource_provider|sksg_invalidation_controller)/d' gn/core.gni src/xamarin/SkiaKeeper.c
+gn gen out --script-executable=python3 --args="
+    is_official_build=true target_os=\"linux\" target_cpu=\"x64\"
+    cc=\"$TARGET-gcc\" cxx=\"$TARGET-g++\" ar=\"$TARGET-ar\"
+    skia_enable_ganesh=true skia_use_vulkan=false skia_use_x11=false skia_use_egl=false
+    skia_use_harfbuzz=false skia_use_icu=false skia_use_piex=false skia_use_dng_sdk=false skia_use_wuffs=false
+    skia_use_perfetto=false skia_use_xps=false skia_enable_pdf=false skia_enable_skottie=false
+    skia_use_system_expat=true skia_use_system_freetype2=true skia_use_system_libjpeg_turbo=true
+    skia_use_system_libpng=true skia_use_system_libwebp=true skia_use_system_zlib=true
+    extra_cflags=[ \"-DSKIA_C_DLL\", \"-DHAVE_SYSCALL_GETRANDOM\", \"-DXML_DEV_URANDOM\" ]
+    linux_soname_version=\"119.0.0\" "
+ninja -C out -j$JOBS SkiaSharp
+# Имя без номера: так библиотеку ищет SkiaSharp.
+install -Dm755 out/libSkiaSharp.so.119.0.0 "$pkgdir/usr/lib/libSkiaSharp.so.119.0.0"
+ln -s libSkiaSharp.so.119.0.0 "$pkgdir/usr/lib/libSkiaSharp.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+'''

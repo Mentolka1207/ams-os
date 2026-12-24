@@ -1,0 +1,28 @@
+[package]
+name = "gn"
+version = "20250430"
+release = 1
+description = "Генератор файлов ninja для сборки Skia"
+url = "https://gn.googlesource.com/gn/"
+license = ["BSD-3-Clause"]
+bootstrap = true
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/g/generate-ninja/generate-ninja_0.0~git20250430.487f835.orig.tar.gz"
+sha256 = "89ce1537ed5aead6cbb4fb7ba377d48b9bd9de1da9ba2cea2c71c65cfea17078"
+
+[build]
+script = '''
+cd "$(dirname "$(find . -path '*/build/gen.py')")/.."
+# В архиве нет истории git, из которой берётся номер версии.
+CC=gcc CXX=g++ AR=ar python3 build/gen.py --no-last-commit-position --no-static-libstdc++
+cat > out/last_commit_position.h <<END
+#ifndef OUT_LAST_COMMIT_POSITION_H_
+#define OUT_LAST_COMMIT_POSITION_H_
+#define LAST_COMMIT_POSITION_NUM 0
+#define LAST_COMMIT_POSITION "0 ($version)"
+#endif
+END
+ninja -C out -j$JOBS gn
+install -Dm755 out/gn "$pkgdir/tools/bin/gn"
+'''

@@ -1,0 +1,24 @@
+[package]
+name = "libjpeg-turbo"
+version = "3.2.2"
+release = 1
+description = "Чтение и запись JPEG"
+url = "https://libjpeg-turbo.org/"
+license = ["IJG AND BSD-3-Clause"]
+depends = ["glibc"]
+makedepends = ["cross-gcc", "qt-host"]
+
+[[source]]
+url = "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz"
+sha256 = "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a"
+
+[build]
+script = '''
+# Без WITH_SIMD: ускорению нужен nasm, которого нет среди инструментов сборки.
+cmake -S "$name-$version" -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D CMAKE_INSTALL_LIBDIR=lib -D CMAKE_SKIP_INSTALL_RPATH=ON \
+    -D ENABLE_STATIC=OFF -D WITH_SIMD=OFF -D WITH_TURBOJPEG=OFF -D WITH_JAVA=OFF -D WITH_TOOLS=OFF -D WITH_TESTS=OFF
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+rm -rf "$pkgdir/usr/bin" "$pkgdir/usr/share/man"
+'''
