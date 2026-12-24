@@ -32,6 +32,7 @@ Flyout {
             value: Audio.volume
             dimmed: Audio.muted
             onMoved: value => Audio.set(value)
+            onScrolled: steps => Audio.change(steps * 0.05)
         }
 
         Label {

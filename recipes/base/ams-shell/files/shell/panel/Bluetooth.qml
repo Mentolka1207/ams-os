@@ -13,6 +13,17 @@ Singleton {
     property string action: ""
     property string error: ""
 
+    // Окно одно на все экраны. Следить за каждым по отдельности нельзя: при переходе на другой экран
+    // старое окно, закрываясь, остановило бы поиск, который начало новое.
+    readonly property bool open: Flyouts.name === "bluetooth"
+    onOpenChanged: {
+        scan();
+        if (open)
+            error = "";
+        else if (question)
+            cancel();
+    }
+
     readonly property var paired: sorted(true)
     readonly property var nearby: sorted(false)
     readonly property bool connected: paired.some(device => device.connected)
@@ -38,8 +49,8 @@ Singleton {
         helper.send("power " + (on ? "on" : "off"));
     }
 
-    function scan(on) {
-        helper.send("scan " + (on ? "on" : "off"));
+    function scan() {
+        helper.send("scan " + (open ? "on" : "off"));
     }
 
     function answer(text) {
@@ -62,6 +73,9 @@ Singleton {
     function explain(message) {
         const device = "«" + message.device + "»";
         const reason = message.error.replace("org.bluez.Error.", "");
+        // Устройство уже в нужном состоянии или само к нему идёт, например подключается сразу после сопряжения.
+        if (["AlreadyConnected", "InProgress", "NotConnected", "AlreadyExists"].includes(reason) && message.action !== "power")
+            return "";
         if (message.action === "power")
             return "Адаптер не отвечает";
         if (message.action === "pair") {
@@ -107,6 +121,7 @@ Singleton {
                 break;
             }
         }
+        onStarted: root.scan()
         onExited: root.reset()
     }
 }

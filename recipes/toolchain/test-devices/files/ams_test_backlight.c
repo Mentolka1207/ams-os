@@ -1,5 +1,6 @@
 // Экран с яркостью и клавиши Fn для ci/vm.sh: в QEMU таких устройств нет.
-// Нажать клавишу: echo 225 > /sys/module/ams_test_backlight/parameters/press (225 ярче, 224 темнее).
+// Нажать клавишу: echo 225 > /sys/module/ams_test_backlight/parameters/press (225 ярче, 224 темнее, 247 режим «в самолёте»).
+// Число ступеней яркости: параметр steps.
 #include <linux/backlight.h>
 #include <linux/input.h>
 #include <linux/module.h>
@@ -8,6 +9,8 @@
 static struct platform_device *parent;
 static struct backlight_device *backlight;
 static struct input_dev *keys;
+static int steps = 937;
+module_param(steps, int, 0444);
 
 static int press(const char *value, const struct kernel_param *param)
 {
@@ -16,7 +19,7 @@ static int press(const char *value, const struct kernel_param *param)
 
 	if (error)
 		return error;
-	if (!keys || (code != KEY_BRIGHTNESSUP && code != KEY_BRIGHTNESSDOWN))
+	if (!keys || (code != KEY_BRIGHTNESSUP && code != KEY_BRIGHTNESSDOWN && code != KEY_RFKILL))
 		return -EINVAL;
 	input_report_key(keys, code, 1);
 	input_sync(keys);
@@ -35,7 +38,7 @@ static const struct backlight_ops ops = {.update_status = update};
 static int __init start(void)
 {
 	const struct backlight_properties properties = {
-		.type = BACKLIGHT_RAW, .max_brightness = 937, .brightness = 937,
+		.type = BACKLIGHT_RAW, .max_brightness = steps, .brightness = steps,
 	};
 	int error;
 
@@ -56,6 +59,7 @@ static int __init start(void)
 	keys->id.bustype = BUS_HOST;
 	input_set_capability(keys, EV_KEY, KEY_BRIGHTNESSUP);
 	input_set_capability(keys, EV_KEY, KEY_BRIGHTNESSDOWN);
+	input_set_capability(keys, EV_KEY, KEY_RFKILL);
 	error = input_register_device(keys);
 	if (!error)
 		return 0;

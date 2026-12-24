@@ -9,6 +9,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 
 import dbus
 import dbus.mainloop.glib
@@ -142,13 +143,23 @@ def send(line):
     helper.stdin.flush()
 
 
+current = {"type": "none"}
+
+
 def expect(what, test):
+    global current
+    # Одно и то же состояние помощник второй раз не пишет, поэтому подходит и последнее известное.
+    if test(current):
+        print("  ok:", what)
+        return current
     while True:
         try:
             message = lines.get(timeout=10)
         except queue.Empty:
             helper.kill()
             sys.exit(f"ОШИБКА: не дождались: {what}")
+        if message["type"] == "state":
+            current = message
         if test(message):
             print("  ok:", what)
             return message
@@ -174,6 +185,16 @@ while not agents:
     threading.Event().wait(0.05)
 send("scan on")
 expect("поиск начат", state(lambda a: a["scanning"]))
+time.sleep(0.5)
+while not lines.empty():
+    message = lines.get()
+    current = message if message["type"] == "state" else current
+for level in range(-90, -50, 4):
+    items[2].change(BLUEZ + ".Device1", "RSSI", dbus.Int16(level))
+    time.sleep(0.05)
+time.sleep(0.5)
+assert lines.empty(), "скачки сигнала дошли до панели: " + str(lines.get())
+print("  ok: скачки сигнала панель не беспокоят")
 send("connect " + HEADSET)
 expect("подключение", result("connect", "Наушники"))
 expect("наушники подключены, заряд виден", device(HEADSET, connected=True, battery=70))

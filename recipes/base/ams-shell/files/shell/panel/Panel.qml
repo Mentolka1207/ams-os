@@ -54,7 +54,7 @@ PanelWindow {
             text: Backlight.percent + "%"
             active: backlight.visible
             onClicked: Flyouts.toggle("backlight", root.screen)
-            onScrolled: steps => Backlight.set(Backlight.percent + steps * 5)
+            onScrolled: steps => Backlight.step(steps * 5)
         }
 
         PanelButton {

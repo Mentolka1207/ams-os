@@ -1,18 +1,12 @@
 import QtQuick
+import Quickshell
 import qs.common
 
 Flyout {
     id: root
     property string forgetting: ""
 
-    onVisibleChanged: {
-        Bluetooth.scan(visible);
-        forgetting = "";
-        if (visible)
-            Bluetooth.error = "";
-        else if (Bluetooth.question)
-            Bluetooth.cancel();
-    }
+    onVisibleChanged: forgetting = ""
 
     function kind(device) {
         const icon = device.icon;
@@ -62,7 +56,10 @@ Flyout {
         width: parent.width
         height: Math.min(contentHeight, 5 * 36)
         clip: true
-        model: Bluetooth.adapter?.powered ? Bluetooth.paired : []
+        // Меняются только те строки, которые изменились: иначе список прыгал бы в начало.
+        model: ScriptModel {
+            values: Bluetooth.adapter?.powered ? Bluetooth.paired : []
+        }
 
         delegate: ListRow {
             required property var modelData
@@ -99,7 +96,9 @@ Flyout {
         width: parent.width
         height: Math.min(contentHeight, 6 * 36)
         clip: true
-        model: Bluetooth.adapter?.powered ? Bluetooth.nearby : []
+        model: ScriptModel {
+            values: Bluetooth.adapter?.powered ? Bluetooth.nearby : []
+        }
 
         delegate: ListRow {
             required property var modelData
@@ -155,6 +154,9 @@ Flyout {
                 color: Theme.text
                 clip: true
                 maximumLength: dialog.question?.kind === "passkey" ? 6 : 16
+                validator: RegularExpressionValidator {
+                    regularExpression: dialog.question?.kind === "passkey" ? /[0-9]*/ : /.*/
+                }
                 inputMethodHints: dialog.question?.kind === "passkey" ? Qt.ImhDigitsOnly : Qt.ImhNone
                 font { family: Theme.font; pixelSize: Theme.textSize }
                 onVisibleChanged: {

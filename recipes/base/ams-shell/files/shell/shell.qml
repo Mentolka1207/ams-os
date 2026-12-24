@@ -57,6 +57,7 @@ ShellRoot {
                 bluetoothDevices: [...Bluetooth.paired, ...Bluetooth.nearby].map(device => device.name),
                 bluetoothQuestion: Bluetooth.question ? (Bluetooth.question.kind ?? "show") + " " + Bluetooth.question.code : null,
                 bluetoothError: Bluetooth.error,
+                bluetoothBlocked: Bluetooth.adapter?.blocked ?? false,
                 calendar: Calendar.title,
                 events: Events.on(Calendar.selected).map(event => event.time + " " + event.title),
                 calculator: Calculator.visible ? Calculator.expression : null,

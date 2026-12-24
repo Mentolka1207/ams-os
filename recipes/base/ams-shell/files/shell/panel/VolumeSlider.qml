@@ -6,6 +6,7 @@ Item {
     property real value
     property bool dimmed: false
     signal moved(real value)
+    signal scrolled(real steps)
 
     width: parent?.width ?? 0
     height: 24
@@ -38,6 +39,6 @@ Item {
         anchors.fill: parent
         onPositionChanged: event => root.moved(event.x / width)
         onPressed: event => root.moved(event.x / width)
-        onWheel: event => root.moved(root.value + event.angleDelta.y / 120 * 0.05)
+        onWheel: event => root.scrolled(event.angleDelta.y / 120)
     }
 }

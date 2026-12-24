@@ -3,7 +3,7 @@
 //
 // Без аргументов работает вместе с панелью. Пишет в stdout по одному JSON в строке:
 //   {"device":"intel_backlight","percent":40}   или null, если менять яркость не у чего
-// Читает из stdin команду: set <проценты>.
+// Читает из stdin команды: set <проценты>, step <на сколько процентов>.
 // С аргументом +5 или -5 один раз меняет яркость, так работают клавиши Fn.
 #include <dirent.h>
 #include <errno.h>
@@ -102,13 +102,13 @@ static int on_set(sd_bus_message *m, void *userdata, sd_bus_error *error) {
 }
 
 // Полностью погасить экран нельзя: вернуть яркость на чёрном экране не получится.
-static int set_percent(int value, sd_bus_message_handler_t done) {
-    if (!device[0])
-        return -ENODEV;
+static uint32_t to_raw(int value) {
     value = value < 1 ? 1 : value > 100 ? 100 : value;
     uint32_t raw = (uint32_t)((maximum * (unsigned long long)value + 50) / 100);
-    if (!raw)
-        raw = 1;
+    return raw ? raw : 1;
+}
+
+static int set_raw(uint32_t raw, sd_bus_message_handler_t done) {
     static const char service[] = "org.freedesktop.login1", path[] = "/org/freedesktop/login1/session/auto",
                       interface[] = "org.freedesktop.login1.Session", method[] = "SetBrightness";
     if (done)
@@ -122,9 +122,24 @@ static int set_percent(int value, sd_bus_message_handler_t done) {
     return r;
 }
 
+// У некоторых экранов всего около десяти ступеней, и пять процентов округлились бы до нынешней.
+static int step(int change) {
+    unsigned now = read_number(device, "brightness");
+    uint32_t raw = to_raw(percent() + change);
+    if (change > 0 && raw <= now)
+        raw = now < maximum ? now + 1 : maximum;
+    if (change < 0 && raw >= now)
+        raw = now > 1 ? now - 1 : 1;
+    return raw == now ? 0 : set_raw(raw, NULL);
+}
+
 static void run_command(char *line) {
+    if (!device[0])
+        return;
     if (!strncmp(line, "set ", 4))
-        set_percent(atoi(line + 4), on_set);
+        set_raw(to_raw(atoi(line + 4)), on_set);
+    else if (!strncmp(line, "step ", 5))
+        step(atoi(line + 5));
 }
 
 static int on_change(sd_device_monitor *monitor, sd_device *changed, void *userdata) {
@@ -139,7 +154,7 @@ int main(int argc, char **argv) {
         // Экрана с яркостью нет, это не ошибка: клавиши есть и на внешней клавиатуре.
         if (!device[0])
             return EXIT_SUCCESS;
-        return set_percent(percent() + atoi(argv[1]), NULL) < 0 ? EXIT_FAILURE : EXIT_SUCCESS;
+        return step(atoi(argv[1])) < 0 ? EXIT_FAILURE : EXIT_SUCCESS;
     }
 
     sd_event *event;

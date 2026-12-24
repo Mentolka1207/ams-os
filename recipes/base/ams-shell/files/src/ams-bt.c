@@ -15,6 +15,7 @@
 #include <poll.h>
 
 #include <systemd/sd-bus.h>
+#include <systemd/sd-device.h>
 
 #include "helper.h"
 
@@ -25,7 +26,7 @@
 struct device {
     char path[128], adapter[128], address[24], name[256], icon[64];
     bool has_name, paired, connected;
-    int battery, rssi;  // -1 и 0, если неизвестны
+    int battery;  // -1, если неизвестен
 };
 
 struct adapter {
@@ -66,7 +67,6 @@ static void read_property(const char *interface, const char *key, const char *te
         if (!strcmp(key, "Icon")) copy(d->icon, sizeof d->icon, text);
         if (!strcmp(key, "Paired")) d->paired = number;
         if (!strcmp(key, "Connected")) d->connected = number;
-        if (!strcmp(key, "RSSI")) d->rssi = (int)number;
     } else if (!strcmp(interface, BLUEZ ".Battery1") && !strcmp(key, "Percentage"))
         d->battery = (int)number;
 }
@@ -87,10 +87,6 @@ static int read_properties(sd_bus_message *m, const char *interface, struct adap
             number = value;
         } else if (!strcmp(contents, "y")) {
             uint8_t value = 0;
-            r = sd_bus_message_read(m, "v", contents, &value);
-            number = value;
-        } else if (!strcmp(contents, "n")) {
-            int16_t value = 0;
             r = sd_bus_message_read(m, "v", contents, &value);
             number = value;
         } else
@@ -132,9 +128,10 @@ static int read_objects(sd_bus_message *m) {
             copy(a.path, sizeof a.path, path);
             adapter = a;
         }
-        if (is_device) {
+        // Незнакомые без имени это чаще всего чужие датчики и телефоны, выбрать среди них нельзя.
+        if (is_device && (d.paired || d.connected || d.has_name)) {
             copy(d.path, sizeof d.path, path);
-            // Место в списке нужнее знакомым устройствам, чем безымянным рядом.
+            // Место в списке нужнее знакомым устройствам, чем чужим рядом.
             size_t place = device_count;
             if (device_count == MAX_DEVICES)
                 for (size_t i = 0; d.paired && i < MAX_DEVICES; i++)
@@ -184,7 +181,7 @@ static bool blocked(void) {
     return found;
 }
 
-static void print_state(void) {
+static void write_state(void) {
     if (!adapter.path[0]) {
         puts("{\"type\":\"state\",\"adapter\":null}");
         return;
@@ -196,8 +193,7 @@ static void print_state(void) {
     bool first = true;
     for (size_t i = 0; i < device_count; i++) {
         struct device *d = &devices[i];
-        // Незнакомые без имени это чаще всего чужие датчики и телефоны, выбрать среди них нельзя.
-        if (strcmp(d->adapter, adapter.path) || (!d->paired && !d->connected && !d->has_name))
+        if (strcmp(d->adapter, adapter.path))
             continue;
         printf("%s{\"path\":", first ? "" : ",");
         put_string(d->path);
@@ -207,8 +203,8 @@ static void print_state(void) {
         put_string(d->name);
         printf(",\"icon\":");
         put_string(d->icon);
-        printf(",\"paired\":%s,\"connected\":%s,\"rssi\":%d,\"battery\":", d->paired ? "true" : "false",
-               d->connected ? "true" : "false", d->rssi);
+        printf(",\"paired\":%s,\"connected\":%s,\"battery\":", d->paired ? "true" : "false",
+               d->connected ? "true" : "false");
         if (d->battery < 0)
             printf("null}");
         else
@@ -216,6 +212,27 @@ static void print_state(void) {
         first = false;
     }
     puts("]}}");
+}
+
+// При поиске BlueZ сообщает о каждом скачке сигнала. Пиши мы и тогда, панель строила бы список заново
+// по пять раз в секунду, и щелчок по строке терялся бы.
+static void print_state(void) {
+    static char *last;
+    char *state = NULL;
+    size_t size = 0;
+    FILE *output = stdout, *memory = open_memstream(&state, &size);
+    if (!memory)
+        return;
+    stdout = memory;
+    write_state();
+    stdout = output;
+    if (fclose(memory) || (last && !strcmp(last, state))) {
+        free(state);
+        return;
+    }
+    fputs(state, stdout);
+    free(last);
+    last = state;
 }
 
 static int on_agent_registered(sd_bus_message *m, void *userdata, sd_bus_error *error) {
@@ -248,6 +265,8 @@ static void update_scan(void) {
 
 static int refresh(sd_event_source *source, uint64_t usec, void *userdata) {
     sd_bus_message *m = NULL, *reply = NULL;
+    char before[sizeof adapter.path];
+    copy(before, sizeof before, adapter.path);
     // Без автозапуска: bluetoothd включает udev, когда находит адаптер.
     int r = sd_bus_message_new_method_call(bus, &m, BLUEZ, "/", "org.freedesktop.DBus.ObjectManager",
                                            "GetManagedObjects");
@@ -261,7 +280,7 @@ static int refresh(sd_event_source *source, uint64_t usec, void *userdata) {
     }
     sd_bus_message_unref(m);
     sd_bus_message_unref(reply);
-    if (!adapter.path[0] || !adapter.powered)
+    if (!adapter.powered || strcmp(before, adapter.path))
         scanning = false;
     if (adapter.path[0] && !agent_registered) {
         agent_registered = true;
@@ -287,6 +306,12 @@ static void refresh_soon(void) {
 }
 
 static int on_change(sd_bus_message *m, void *userdata, sd_bus_error *error) {
+    refresh_soon();
+    return 0;
+}
+
+// BlueZ молчит, если режим «в самолёте» меняется при выключенном адаптере, поэтому слушаем и ядро.
+static int on_rfkill(sd_device_monitor *monitor, sd_device *changed, void *userdata) {
     refresh_soon();
     return 0;
 }
@@ -540,6 +565,7 @@ static void run_command(char *line) {
 }
 
 int main(void) {
+    sd_device_monitor *monitor;
     setvbuf(stdout, NULL, _IOLBF, 0);
     check(sd_event_default(&event), "цикл событий");
     check(sd_bus_open_system(&bus), "системная шина D-Bus");
@@ -551,5 +577,9 @@ int main(void) {
     check(sd_bus_add_match(bus, NULL,
                            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" BLUEZ "'",
                            on_owner, NULL), "запуск BlueZ");
+    check(sd_device_monitor_new(&monitor), "udev");
+    check(sd_device_monitor_filter_add_match_subsystem_devtype(monitor, "rfkill", NULL), "udev");
+    check(sd_device_monitor_attach_event(monitor, event), "udev");
+    check(sd_device_monitor_start(monitor, on_rfkill, NULL), "udev");
     check(sd_event_loop(event), "цикл событий");
 }

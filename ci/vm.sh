@@ -539,6 +539,21 @@ ask shot flyout-backlight
 close_flyout
 su -s /usr/bin/bash nobody -c "/usr/lib/ams-shell/ams-backlight -5" 2>&1 | grep -q . && ok "чужому пользователю яркость не меняют" || bad "яркость поменял nobody"
 
+# У экрана всего десять ступеней: каждое нажатие должно менять яркость, до самого низа.
+rmmod ams_test_backlight
+wait_for shell '"backlight":null' && ok "отключённый экран с панели пропал" || bad "яркость осталась: $(shell_state)"
+insmod $dir/ams_test_backlight.ko steps=10
+wait_for shell '"backlight":100' || bad "второй экран: $(shell_state)"
+sleep 1
+levels=
+for want in 9 8 7 6 5 4 3 2 1; do press 224; wait_for raw_is $want || break; levels+=$want; done
+[ "$levels" = 987654321 ] && ok "грубая яркость убавляется до конца" || bad "грубая яркость застряла: $levels, $(raw)"
+press 225
+wait_for raw_is 2 && wait_for shell '"backlight":20' && ok "и прибавляется" || bad "грубая яркость вверх: $(raw)"
+rmmod ams_test_backlight
+insmod $dir/ams_test_backlight.ko
+wait_for shell '"backlight":100' || bad "третий экран: $(shell_state)"
+
 battery() { echo "$2" > /sys/module/test_power/parameters/battery_$1; }
 insmod $dir/test_power.ko ac_online=off battery_status=discharging battery_capacity=64 battery_voltage=15000000 battery_current=1000000
 wait_for shell '"battery":"64% Работает от батареи' && ok "панель видит батарею: $(shell_state | grep -o '"battery":"[^"]*"')" || bad "батарея: $(shell_state) $(upower -d)"
@@ -606,11 +621,11 @@ ask shot flyout-bluetooth-paired
 
 systemctl restart bluetooth
 wait_for shell '"bluetoothDevices":\["Наушники"' && ok "перезапуск bluetoothd панель пережила" || bad "после перезапуска: $(shell_state)"
-rfkill block bluetooth
-wait_for shell '"bluetooth":"bluetooth-off"' && ok "режим «в самолёте» виден" || bad "rfkill: $(shell_state)"
+press 247
+wait_for shell '"bluetoothBlocked":true' && ok "режим «в самолёте» виден" || bad "rfkill: $(shell_state)"
 sleep 1
 ask shot flyout-bluetooth-blocked
-rfkill unblock bluetooth
+press 247
 wait_for shell '"bluetooth":"bluetooth"' && ok "после режима «в самолёте» Bluetooth включается сам" || bad "после rfkill: $(shell_state)"
 click -200 106
 wait_for shell '"bluetooth":"bluetooth-off"' && ok "Bluetooth выключается с панели" || bad "выключение: $(shell_state)"
@@ -619,6 +634,17 @@ click -200 106
 wait_for shell '"bluetooth":"bluetooth"' && ok "Bluetooth включается с панели" || bad "включение: $(shell_state)"
 sleep 1
 ask shot flyout-bluetooth-again
+# О режиме «в самолёте» при выключенном адаптере BlueZ не сообщает, панель узнаёт о нём от ядра.
+click -200 106
+wait_for shell '"bluetooth":"bluetooth-off"' || bad "второе выключение: $(shell_state)"
+rfkill block bluetooth
+wait_for shell '"bluetoothBlocked":true' && ok "режим «в самолёте» виден и при выключенном Bluetooth" || bad "блокировка: $(shell_state)"
+rfkill unblock bluetooth
+wait_for shell '"bluetoothBlocked":false' && ok "и его конец тоже" || bad "разблокировка: $(shell_state)"
+sleep 1
+shell '"bluetooth":"bluetooth"' || click -200 106
+wait_for shell '"bluetooth":"bluetooth"' || bad "включение после блокировки: $(shell_state)"
+sleep 1
 click -42 152
 sleep 1
 ask shot flyout-bluetooth-forget

@@ -29,6 +29,7 @@ Flyout {
             anchors.verticalCenter: parent.verticalCenter
             value: Backlight.percent / 100
             onMoved: value => Backlight.set(value * 100)
+            onScrolled: steps => Backlight.step(steps * 5)
         }
 
         Label {
