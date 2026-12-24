@@ -1,8 +1,9 @@
 import QtQuick
 import Quickshell
 
-// Стандартные обои рисует шейдер, поэтому они чёткие на любом экране. Свои задаёт shell.json.
+// Стандартные обои рисует шейдер, поэтому они чёткие на любом экране. Свои задаёт shell.json, если они не открылись, видны стандартные.
 Item {
+    id: root
     property string file: ""
 
     ShaderEffect {
@@ -15,9 +16,10 @@ Item {
     Image {
         id: picture
         anchors.fill: parent
-        source: parent.file ? "file://" + parent.file : ""
+        source: root.width > 0 && root.file ? "file://" + root.file : ""
         fillMode: Image.PreserveAspectCrop
-        sourceSize: Qt.size(width, height)
+        // Картинка читается сразу в размере экрана и не занимает лишнюю память.
+        sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
         asynchronous: true
     }
 }

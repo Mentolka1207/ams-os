@@ -55,14 +55,9 @@ ShellRoot {
         WlSessionLockSurface {
             color: Theme.night
 
-            Wallpaper {
+            Backdrop {
                 anchors.fill: parent
                 file: Settings.wallpaper
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                color: "#730b1220"
             }
 
             BigClock {

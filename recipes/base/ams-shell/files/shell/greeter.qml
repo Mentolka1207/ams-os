@@ -98,7 +98,7 @@ ShellRoot {
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: primary ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-            Wallpaper {
+            Backdrop {
                 anchors.fill: parent
             }
 

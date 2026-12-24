@@ -196,6 +196,14 @@ wait_for shell '"network":"ethernet"' && ok "панель видит сеть" |
 sleep 1
 ask shot desktop-empty
 ask colors 1000
+# Свои обои: ровная картинка узнаётся по цвету. Настройка действует сразу, папку для неё создаёт сама служба.
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path fill="#00aa55" d="M0 0h16v16H0z"/></svg>' > /home/tester/own.svg
+wallpaper() { echo "{ \"wallpaper\": \"$1\" }" > /home/tester/.config/ams/shell.json; sleep 2; }
+wallpaper /home/tester/own.svg
+ask sees 00aa55 100000
+wallpaper /home/tester/нет.jpg
+ask colors 1000
+echo "{}" > /home/tester/.config/ams/shell.json
 ask keys meta_l+spc
 wait_for shell '"layout":"RU"' && ok "Win+Пробел меняет раскладку на панели" || bad "раскладка на панели"
 ask keys meta_l+spc
@@ -262,7 +270,7 @@ wait_for unlocked && ok "после сна пароль подходит" || bad
 
 failed=$(as_tester systemctl --user --failed --no-legend --plain --no-pager)
 [ -z "$failed" ] && ok "в сеансе упавших служб нет" || { bad "$failed"; as_tester journalctl --user --no-pager -b -n 40; }
-complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader' | sort -u | head -n 20)
+complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader' | grep -v 'нет.jpg' | sort -u | head -n 20)
 [ -z "$complaints" ] && ok "оболочка работает без ошибок QML" || bad "ошибки QML: $complaints"
 rm -f /run/user/$greeter_uid/ams-greeter-ready
 as_tester niri msg action quit --skip-confirmation 2> /dev/null
