@@ -64,7 +64,7 @@ run_test() {
         -serial mon:stdio -serial "file:$result" \
         -smbios "$(test_unit "$script" | credential systemd.extra-unit.ams-test.service)" \
         -smbios "$(printf '[Unit]\nWants=ams-test.service\n' | credential systemd.unit-dropin.multi-user.target)" \
-        "$@" < /dev/null > "$log" 2>&1 || true
+        "$@" < /dev/null > "$log" 2>&1 || echo "QEMU завершился с кодом $?" >> "$log"
     tr -d '\r' < "$result" | grep -a 'AMS-TEST' || true
     if ! grep -aq 'AMS-TEST-RESULT=PASS' "$result"; then
         tail -n 40 "$log"

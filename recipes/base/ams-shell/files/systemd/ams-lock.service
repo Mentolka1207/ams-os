@@ -1,0 +1,18 @@
+# Отдельно от панели: если упадёт она, вход на заблокированном экране останется.
+# Если упадёт сама блокировка, niri держит экран закрытым, а systemd запускает её снова.
+[Unit]
+Description=Блокировка экрана AMS
+PartOf=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Slice=session.slice
+Type=notify
+NotifyAccess=all
+Environment=QT_QPA_PLATFORM=wayland
+ExecStart=/usr/bin/quickshell --no-color -p /usr/share/ams-shell/lock.qml
+ExecStartPost=-/usr/bin/busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto org.freedesktop.login1.Session SetLockedHint b true
+ExecStopPost=-/usr/bin/busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto org.freedesktop.login1.Session SetLockedHint b false
+TimeoutStartSec=20
+Restart=on-failure
+RestartSec=200ms

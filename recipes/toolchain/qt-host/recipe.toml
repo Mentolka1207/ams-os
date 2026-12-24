@@ -1,0 +1,45 @@
+[package]
+name = "qt-host"
+version = "6.12.1"
+release = 1
+description = "Генераторы кода Qt для сборки: moc, rcc, qsb, qmlcachegen"
+url = "https://www.qt.io/"
+license = ["LGPL-3.0-only"]
+bootstrap = true
+depends = ["wayland-scanner"]
+
+[[source]]
+url = "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz"
+sha256 = "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"
+
+[[source]]
+url = "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz"
+sha256 = "f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"
+
+[[source]]
+url = "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz"
+sha256 = "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"
+
+[build]
+script = '''
+# Версия обязана совпадать с qt6-base: генераторы и библиотеки Qt обновляются только вместе.
+# Модули ставятся по очереди в /tools внутри $pkgdir, следующий находит предыдущие через CMAKE_PREFIX_PATH.
+common=(-G Ninja -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/tools -D QT_UNITY_BUILD=ON
+    -D QT_BUILD_EXAMPLES=OFF -D QT_BUILD_TESTS=OFF -D QT_GENERATE_SBOM=OFF)
+cmake -S qtbase-everywhere-src-$version -B base "${common[@]}" \
+    -D FEATURE_xcb=OFF -D FEATURE_opengl=OFF -D INPUT_opengl=no -D FEATURE_vulkan=OFF -D FEATURE_wayland=OFF \
+    -D FEATURE_glib=OFF -D FEATURE_icu=OFF -D FEATURE_openssl=OFF -D FEATURE_sql=OFF -D FEATURE_printsupport=OFF \
+    -D FEATURE_testlib=OFF -D FEATURE_fontconfig=OFF -D FEATURE_dbus=ON -D INPUT_dbus=runtime \
+    -D FEATURE_system_{zlib,png,jpeg,pcre2,freetype,harfbuzz,doubleconversion,libb2}=OFF -D FEATURE_zstd=OFF
+ninja -C base -j$JOBS
+DESTDIR="$pkgdir" ninja -C base install
+for part in shadertools declarative; do
+    # Ошибок здесь быть не должно: пути Qt считает от своих файлов, поэтому работает и до установки в /tools.
+    extra=()
+    [ $part = shadertools ] || extra=(-D FEATURE_quick_designer=OFF -D FEATURE_quickcontrols2_{imagine,material,universal,fluentwinui3,stylekit}=OFF)
+    cmake -S qt$part-everywhere-src-$version -B $part "${common[@]}" -D CMAKE_PREFIX_PATH="$pkgdir/tools" "${extra[@]}"
+    ninja -C $part -j$JOBS
+    DESTDIR="$pkgdir" ninja -C $part install
+done
+install -Dm644 "$filesdir/ams.cmake" "$pkgdir/tools/lib/cmake/ams.cmake"
+'''

@@ -1,7 +1,7 @@
 [package]
 name = "ams-installer"
 version = "0.5"
-release = 5
+release = 6
 description = "Установка AMS на отдельный диск или флешку"
 license = ["MIT"]
 arch = "any"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Запуск блокировки по сигналу logind
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Slice=session.slice
+ExecStart=/usr/lib/ams-shell/ams-lockd
+Restart=on-failure
+RestartSec=1

@@ -1,0 +1,3 @@
+# Снятие блокировки: тот же пароль, что и при входе.
+auth      include   system-auth
+account   include   system-auth

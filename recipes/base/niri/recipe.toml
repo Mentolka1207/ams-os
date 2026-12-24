@@ -1,7 +1,7 @@
 [package]
 name = "niri"
 version = "26.04"
-release = 1
+release = 2
 description = "Рабочий стол: композитор Wayland с прокручиваемыми окнами"
 url = "https://github.com/niri-wm/niri"
 license = ["GPL-3.0-or-later"]
@@ -66,5 +66,7 @@ edit '/spawn "swaylock"/d'
 edit '/(orca)/d; /exec orca/d'
 edit '/using playerctl/d; /MPRIS-enabled/d; /spawn-sh "playerctl/d'
 edit '/mappings for brightnessctl/,/spawn "brightnessctl".*10%-/d'
+# Панель, обои и блокировка лежат в пакете ams-shell. Без него niri работает как прежде.
+printf '\n// Оболочка AMS. Настройки ниже этой строки сильнее её настроек.\ninclude optional=true "/usr/share/ams-shell/niri.kdl"\n' >> $config
 install -Dm644 $config "$pkgdir/etc/niri/config.kdl"
 '''

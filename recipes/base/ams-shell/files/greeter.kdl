@@ -1,0 +1,34 @@
+// niri для экрана входа. Сочетаний клавиш здесь нет намеренно: до входа нельзя запускать программы.
+input {
+    keyboard {
+        xkb {
+            layout "us,ru"
+            options "grp:win_space_toggle"
+        }
+        numlock
+    }
+    touchpad {
+        tap
+        natural-scroll
+    }
+}
+
+// Указатель не закрывает поле пароля, пока мышь не трогают.
+cursor {
+    hide-when-typing
+    hide-after-inactive-ms 3000
+}
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+// Без этого niri рисовал бы серый фон, пока экран входа загружается.
+layout {
+    background-color "#0b1220"
+}
+
+binds {
+}
+
+spawn-sh-at-startup "systemd-cat -t ams-greeter quickshell --no-color -p /usr/share/ams-shell/greeter.qml; niri msg action quit --skip-confirmation"

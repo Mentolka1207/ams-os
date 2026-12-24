@@ -1,0 +1,36 @@
+[package]
+name = "quickshell"
+version = "0.3.2"
+release = 1
+description = "Среда для оболочки рабочего стола на QML"
+url = "https://quickshell.org/"
+license = ["LGPL-3.0-only"]
+depends = ["glibc", "gcc-libs", "libdrm", "pam", "pipewire", "qt6-base", "qt6-declarative", "qt6-svg", "wayland"]
+makedepends = ["cross-gcc", "qt-host", "qt6-shadertools", "wayland-protocols"]
+
+[[source]]
+git = "https://github.com/quickshell-mirror/quickshell"
+tag = "v0.3.2"
+commit = "4f508be500dea6e5732cc3d50382a0048b17e7b1"
+
+# Только заголовки, в систему не попадает.
+[[source]]
+url = "https://github.com/CLIUtils/CLI11/archive/refs/tags/v2.7.2.tar.gz"
+sha256 = "46eef3101da70852ec7af026e09d485ccee81813331c8c6052d39344443b83da"
+
+[build]
+script = '''
+cmake -S CLI11-2.7.2 -B cli11 -G Ninja -D CMAKE_INSTALL_PREFIX="$srcdir/cli11-out" \
+    -D CLI11_BUILD_TESTS=OFF -D CLI11_BUILD_EXAMPLES=OFF -D CLI11_BUILD_DOCS=OFF
+ninja -C cli11 install
+
+# Выключено то, чего нет в AMS: X11, Hyprland, i3, NetworkManager, polkit. Сеть показывает ams-net из ams-shell.
+cmake -S "$name-v$version" -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D CMAKE_SKIP_INSTALL_RPATH=ON \
+    -D CLI11_DIR="$(dirname "$(find "$srcdir/cli11-out" -name CLI11Config.cmake)")" \
+    -D DISTRIBUTOR=AMS -D GIT_REVISION=v$version -D INSTALL_QML_PREFIX=lib/qt6/qml \
+    -D CRASH_HANDLER=OFF -D USE_JEMALLOC=OFF -D SCREENCOPY=OFF -D X11=OFF -D I3=OFF -D I3_IPC=OFF \
+    -D HYPRLAND=OFF -D SERVICE_POLKIT=OFF -D NETWORK=OFF
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

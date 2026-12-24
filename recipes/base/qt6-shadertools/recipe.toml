@@ -1,0 +1,22 @@
+[package]
+name = "qt6-shadertools"
+version = "6.12.1"
+release = 1
+description = "Шейдеры Qt, нужны только при сборке"
+url = "https://www.qt.io/"
+license = ["LGPL-3.0-only"]
+depends = ["glibc", "gcc-libs", "qt6-base"]
+makedepends = ["cross-gcc", "qt-host"]
+
+[[source]]
+url = "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz"
+sha256 = "f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"
+
+[build]
+script = '''
+cmake -S qtshadertools-everywhere-src-$version -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D QT_UNITY_BUILD=ON \
+    -D QT_BUILD_EXAMPLES=OFF -D QT_BUILD_TESTS=OFF -D QT_GENERATE_SBOM=OFF
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

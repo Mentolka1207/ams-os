@@ -1,0 +1,18 @@
+// Часть настроек niri, которая относится к оболочке AMS. Подключается из /etc/niri/config.kdl.
+hotkey-overlay {
+    skip-at-startup
+}
+
+// Обои лежат за окнами и не двигаются вместе с рабочими столами.
+layer-rule {
+    match namespace="^ams-wallpaper$"
+    place-within-backdrop true
+}
+
+layout {
+    background-color "transparent"
+}
+
+binds {
+    Mod+Alt+L hotkey-overlay-title="Заблокировать экран" { spawn "loginctl" "lock-session"; }
+}

@@ -82,6 +82,10 @@ bwrap --ro-bind "$image" / --proc /proc --dev /dev --tmpfs /tmp --unshare-all \
         echo "  $(/usr/lib/libc.so.6 | head -n 1)"
     '
 
+step "Подключение к Wi-Fi на подставной службе iwd"
+dbus-run-session -- python3 ci/net-test.py /usr/lib/ams-shell/ams-net \
+    bwrap --ro-bind "$image" / --proc /proc --dev /dev --bind /tmp /tmp
+
 step "Загрузочный диск"
 ci/image.sh image --force build
 ls -sh out/image/ams.raw

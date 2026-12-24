@@ -1,0 +1,10 @@
+[Unit]
+Description=Блокировка экрана перед сном
+Before=sleep.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/ams-shell/lock-before-sleep
+
+[Install]
+WantedBy=sleep.target

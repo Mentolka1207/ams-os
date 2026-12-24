@@ -1,0 +1,29 @@
+#!/usr/bin/bash
+# Экран входа. greetd запускает его под пользователем greeter.
+# Графике нужна видеокарта с ускорением. Без неё или при ошибке открывается текстовый вход.
+ready=${XDG_RUNTIME_DIR:-/tmp}/ams-greeter-ready
+rm -f "$ready"
+
+text_login() {
+    echo "Графический вход недоступен: $1. Журнал: journalctl -b -u greetd"
+    exec agreety --cmd "/usr/bin/bash -l"
+}
+
+# Драйвер видеокарты может загрузиться позже службы входа.
+for _ in {1..50}; do
+    compgen -G '/dev/dri/renderD*' > /dev/null && break
+    sleep 0.1
+done
+compgen -G '/dev/dri/renderD*' > /dev/null || text_login "нет видеокарты с ускорением"
+
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=niri QT_QPA_PLATFORM=wayland
+niri -c /etc/greetd/niri.kdl 2>&1 | systemd-cat -t ams-greeter &
+job=$!
+for _ in {1..200}; do
+    [ -e "$ready" ] && { wait "$job"; exit 0; }
+    kill -0 "$job" 2> /dev/null || text_login "niri не запустился"
+    sleep 0.1
+done
+pkill -u "$(id -u)" -x niri
+wait "$job"
+text_login "экран входа не появился за 20 секунд"

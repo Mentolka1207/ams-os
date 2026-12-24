@@ -1,0 +1,21 @@
+[Unit]
+Description=Экран входа
+After=systemd-user-sessions.service systemd-logind.service getty@tty1.service
+Conflicts=getty@tty1.service
+# После нескольких падений подряд возвращается обычная консоль.
+StartLimitIntervalSec=30
+StartLimitBurst=5
+OnFailure=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/greetd
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+Restart=always
+RestartSec=1
+
+[Install]
+Alias=display-manager.service

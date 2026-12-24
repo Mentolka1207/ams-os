@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# Блокирует все сеансы и ждёт, пока экраны закроются, но сон надолго не задерживает.
+loginctl lock-sessions
+open_sessions() {
+    local id
+    while read -r id _; do
+        loginctl show-session "$id" --property=Class --property=Type --property=LockedHint |
+            tr '\n' ' ' | grep -q 'Type=wayland Class=user.* LockedHint=no' && return 0
+    done < <(loginctl list-sessions --no-legend)
+    return 1
+}
+for _ in {1..50}; do
+    open_sessions || exit 0
+    sleep 0.1
+done
+echo "не все сеансы заблокировались за 5 секунд" >&2

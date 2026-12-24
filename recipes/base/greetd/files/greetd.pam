@@ -1,0 +1,5 @@
+# Вход через экран входа. Сам экран работает под пользователем greeter и пароль не спрашивает.
+auth      include   system-login
+account   include   system-login
+password  include   system-login
+session   include   system-login

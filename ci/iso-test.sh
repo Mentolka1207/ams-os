@@ -101,6 +101,10 @@ pacman -S --noconfirm --noprogressbar linux-firmware-amdgpu nvidia-utils && ams-
 missing=$(ldd /usr/lib/lib{EGL_nvidia.so.0,GLESv2_nvidia.so.2,nvidia-{eglcore,glsi}.so.*,nvidia-egl-{gbm,wayland2}.so.1} /usr/lib/gbm/nvidia-drm_gbm.so | grep "not found")
 [ -z "$missing" ] && ok "библиотеки NVIDIA для рабочего стола" || bad "$missing"
 command -v niri-session > /dev/null && su maxim -c "niri validate -c /etc/niri/config.kdl" && ok "niri установлен" || bad "niri"
+# Видеокарты с ускорением здесь нет, поэтому вход обязан стать текстовым.
+[ "$(systemctl is-enabled greetd)" = enabled ] && ok "экран входа включён" || bad "greetd: $(systemctl is-enabled greetd)"
+for _ in {1..60}; do pgrep -x agreety > /dev/null && break; sleep 1; done
+pgrep -x agreety > /dev/null && ok "без ускорения вход текстовый" || bad "вход: $(journalctl --no-pager -b -u greetd -n 20)"
 rm -f /efi/loader/entries/*.conf
 pacman -S --noconfirm --noprogressbar linux && ls /efi/loader/entries/*.conf > /dev/null && ok "pacman обновляет ядро в загрузчике" || bad "ядро не попало в загрузчик"
 check_units

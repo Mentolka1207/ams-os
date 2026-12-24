@@ -1,0 +1,7 @@
+[terminal]
+vt = 1
+
+[default_session]
+# Рисует экран входа, а без видеокарты с ускорением открывает текстовый вход.
+command = "/usr/lib/ams-shell/greeter"
+user = "greeter"

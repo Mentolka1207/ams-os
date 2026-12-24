@@ -2,7 +2,8 @@
 
 Настольная операционная система на ядре Linux, собранная с нуля. Идёт этап 1: AMS ставится с флешки
 на отдельный диск, подключается к сети, в том числе по Wi-Fi, и принимает только подписанные пакеты.
-Рабочий стол: Wayland и niri, своей оболочки пока нет.
+Рабочий стол: niri со своей оболочкой, в ней панель, обои,
+уведомления, экран входа и блокировка.
 
 ## Быстрый старт
 
@@ -12,7 +13,7 @@
 sudo apt install build-essential curl git bubblewrap libarchive-tools zstd \
     pacman-package-manager makepkg gawk bison flex texinfo gettext \
     python3 bc xz-utils file \
-    meson ninja-build gperf pkg-config python3-pyelftools python3-jinja2 \
+    cmake meson ninja-build gperf pkg-config python3-pyelftools python3-jinja2 \
     libelf-dev libssl-dev kmod cpio \
     qemu-system-x86 ovmf ovmf-legacy systemd-boot systemd-ukify btrfs-progs dosfstools mtools \
     gnupg xorriso fdisk autoconf automake autopoint libtool \
@@ -42,7 +43,7 @@ MKOSI=$PWD/../mkosi/bin/mkosi ci/check.sh
 ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A X
 ```
 
-`ci/vm.sh niri` открывает окно с рабочим столом niri.
+`ci/vm.sh niri` открывает окно с экраном входа, пароль для него печатает в терминал.
 
 Внутри доступен `pacman` с пакетами из `out/repo`, например `pacman -R less`, затем
 `pacman -Sy less`. Образ при этом не меняется: каждый запуск начинается с чистой системы.
@@ -82,7 +83,7 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 
 ## Рабочий стол
 
-После входа в консоли набери `niri-session`. Выход: Win+Shift+E.
+После загрузки открывается экран входа. Выход из сеанса: Win+Shift+E, после него снова экран входа.
 
 | Клавиши | Действие |
 | --- | --- |
@@ -90,6 +91,7 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 | Win+D | меню программ fuzzel |
 | Win+Пробел | английская или русская раскладка |
 | Win+Q | закрыть окно |
+| Win+Alt+L | заблокировать экран |
 | Win+Shift+/ | все сочетания |
 
 Общие настройки лежат в `/etc/niri/config.kdl`. Свои: скопируй этот файл в `~/.config/niri/`.
@@ -97,7 +99,27 @@ ci/vm.sh        # консоль под root, выход: poweroff или Ctrl-A
 niri рисует только через видеокарту с ускорением. Для Intel, AMD и VMware это Mesa, для NVIDIA её
 официальный драйвер. В VMware Workstation включи в настройках машины Display, Accelerate 3D graphics.
 С `nouveau` карты RTX рабочий стол не рисуют: для них нужен Vulkan, которого в Mesa из AMS нет.
-Программы для X11, блокировка экрана и показ экрана в звонках пока не поддерживаются.
+Программы для X11 и показ экрана в звонках пока не поддерживаются.
+
+### Оболочка
+
+Оболочка написана на QML и работает в Quickshell, исходники лежат в `recipes/base/ams-shell/files/`.
+На панели раскладка, сеть и громкость: щелчок по сети открывает список Wi-Fi, по громкости выбор
+устройства, колесо меняет громкость, средняя кнопка выключает звук.
+
+Экран блокируется по Win+Alt+L, командой `loginctl lock-session`, через 10 минут без действий и перед
+сном. Свои обои и время до блокировки (0 отключает её) задаёт `~/.config/ams/shell.json`:
+
+```json
+{ "wallpaper": "/home/имя/Pictures/обои.jpg", "lockAfterMinutes": 5 }
+```
+
+Если видеокарты с ускорением нет или графика не запустилась за 20 секунд, вход будет текстовым.
+Другая консоль открывается по Ctrl+Alt+F2. Вернуть вход в консоли насовсем:
+`sudo systemctl disable greetd`, дальше рабочий стол запускает `niri-session`.
+
+Панель показывает и подключает Wi-Fi пользователям из группы `wheel`. Сети с логином (WPA Enterprise)
+она не настраивает, для них нужен файл в `/var/lib/iwd`.
 
 ## Видеокарта NVIDIA
 
@@ -128,7 +150,7 @@ niri рисует только через видеокарту с ускорен
 | `docs/adr/` | Принятые решения и их причины |
 | `out/` | Результаты сборки, в git не попадает |
 
-Позже появятся `shell/` (этап 4), `ai/` и `apps/` (этап 5), `server/` (этап 6).
+Позже появятся `ai/` и `apps/` (этап 5), `server/` (этап 6).
 
 ## forge
 

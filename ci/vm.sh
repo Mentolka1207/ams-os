@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Запуск AMS в QEMU.
 #   ci/vm.sh        консоль с входом под root, выход: poweroff или Ctrl-A X
-#   ci/vm.sh niri   окно с рабочим столом niri под пользователем tester, пароля у него нет
-#   ci/vm.sh test   автотест: загрузиться, проверить систему, рабочий стол и драйверы, повторить на устройствах VMware
+#   ci/vm.sh niri   окно с экраном входа и рабочим столом, пароль пользователя tester пишется в терминал
+#   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
+#                   ci/vm.sh test boot, ci/vm.sh test desktop или ci/vm.sh test vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -19,43 +20,26 @@ args+=(-m 2048
 
 # niri рисует только через видеокарту. В QEMU её заменяет virtio, рисует этот компьютер.
 gpu=(-vga none -device virtio-vga-gl -device virtio-tablet-pci -device virtio-keyboard-pci)
-# Без пользователя служба с User= не начнётся, поэтому его создаёт отдельная.
-user_unit=$(cat <<'END'
+# Пользователь для входа. Экран входа читает список пользователей при запуске, поэтому tester нужен раньше.
+desktop_password=amsпароль
+user_unit=$(cat <<END
 [Unit]
 Description=Пользователь tester для проверки
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/useradd --create-home --groups audio,video,render tester
-END
-)
-# Пользователь входит на первой консоли, как за настоящим компьютером, и запускает niri-session.
-desktop_unit=$(cat <<'END'
-[Unit]
-Description=Рабочий стол niri для проверки
-After=multi-user.target desktop-user.service
-Requires=desktop-user.service
-Conflicts=getty@tty1.service
-[Service]
-User=tester
-PAMName=login
-WorkingDirectory=/home/tester
-Environment=XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_TYPE=tty SHELL=/usr/bin/bash
-TTYPath=/dev/tty1
-TTYReset=yes
-StandardInput=tty
-StandardOutput=journal
-ExecStart=/usr/bin/bash -l -c niri-session
+ExecStart=/usr/bin/bash -c "echo tester:$desktop_password | chpasswd"
 END
 )
 desktop_args=(-smbios "$(credential systemd.extra-unit.desktop-user.service <<< "$user_unit")"
-    -smbios "$(credential systemd.extra-unit.desktop.service <<< "$desktop_unit")")
+    -smbios "$(printf '[Unit]\nWants=desktop-user.service\nAfter=desktop-user.service\n' | credential systemd.unit-dropin.greetd.service)")
 
 if [ "${1:-}" = niri ]; then
     # -nographic отключает окно, поэтому консоль настраиваем сами.
     for i in "${!args[@]}"; do if [ "${args[i]}" = -nographic ]; then unset "args[i]"; fi; done
-    qemu-system-x86_64 "${args[@]}" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on -serial mon:stdio \
-        -smbios "$(printf '[Unit]\nWants=desktop.service\n' | credential systemd.unit-dropin.multi-user.target)"
+    echo "Пользователь tester, пароль $desktop_password (Win+Пробел переключает раскладку)"
+    qemu-system-x86_64 "${args[@]}" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on -serial mon:stdio
     exit
 fi
 
@@ -65,6 +49,10 @@ if [ "${1:-}" != test ]; then
     qemu-system-x86_64 "${args[@]}" "${exec_args[@]}"
     exit
 fi
+
+part=${2:-all}
+case $part in all | boot | desktop | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
 legacy=/usr/share/ovmf/OVMF.legacy.fd
@@ -142,66 +130,166 @@ useradd --create-home --groups wheel tester && echo tester:пароль | chpass
 su tester -c "sudo -S id -u" <<< пароль | grep -qx 0 && ok "sudo с паролем" || bad "sudo"
 su tester -c "sudo -k -S id -u" <<< неверно | grep -qx 0 && bad "sudo принял неверный пароль" || ok "sudo отверг неверный пароль"
 check_signatures
+# Видеокарты с ускорением здесь нет, поэтому вход обязан стать текстовым.
+for _ in {1..60}; do pgrep -x agreety > /dev/null && break; sleep 1; done
+pgrep -x agreety > /dev/null && ok "без ускорения вход текстовый" || bad "вход: $(journalctl --no-pager -b -u greetd -n 20)"
 check_units
 finish
 END
 )
-run_test boot "$test_head$script" -smbios "type=11,value=io.systemd.credential:agetty.autologin=root"
+if wants boot; then
+    run_test boot "$test_head$script" -smbios "type=11,value=io.systemd.credential:agetty.autologin=root"
+fi
 
-echo "Рабочий стол niri"
 desktop=$(cat <<'END'
+# Клавиатура и снимки экрана снаружи, см. ci/screen.py.
+stty -F /dev/ttyS2 raw -echo
+exec 3<> /dev/ttyS2
+ask() { local reply; echo "$*" >&3; read -r -t 60 reply <&3 && [ "$reply" = ok ] || bad "$*: ${reply:-нет ответа}"; }
+wait_for() { local i; for i in {1..240}; do "$@" > /dev/null 2>&1 && return; sleep 0.25; done; return 1; }
+# Команда в сеансе пользователя: as <имя> <команда...>
+as() {
+    local user=$1 uid socket
+    shift
+    uid=$(id -u "$user")
+    socket=$(ls -t /run/user/$uid/niri.*.sock 2> /dev/null | head -n 1)
+    su -s /usr/bin/bash "$user" -c "cd; XDG_RUNTIME_DIR=/run/user/$uid WAYLAND_DISPLAY=$(sed 's/^niri\.\(.*\)\.[0-9]*\.sock$/\1/' <<< "${socket##*/}") NIRI_SOCKET=$socket ${*@Q}"
+}
+as_tester() { as tester "$@"; }
+layer() { as "$1" niri msg layers | grep -q "Namespace: \"$2\""; }
+no_layer() { ! layer "$@"; }
+shell() { as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state | grep -q "$1"; }
+session() { loginctl show-user tester --property=Display --value 2> /dev/null; }
+session_has() { loginctl show-session "$(session)" | grep -qx "$1"; }
+type_password() { ask type ams; ask keys meta_l+spc; ask type gfhjkm; ask keys meta_l+spc; ask keys ret; }
+unlocked() { session_has LockedHint=no && ! as_tester systemctl --user is-active --quiet ams-lock; }
+lock_pid() { as_tester systemctl --user show ams-lock --property=MainPID --value; }
+
 [ -e /dev/dri/renderD128 ] && ok "видеокарта с ускорением" || bad "нет /dev/dri/renderD128"
-systemctl start desktop.service || bad "вход на первой консоли"
-uid=$(id -u tester)
-as_tester() { su tester -c "cd; XDG_RUNTIME_DIR=/run/user/$uid NIRI_SOCKET=$(compgen -G "/run/user/$uid/niri.*.sock" | head -n 1) ${*@Q}"; }
-wait_for() { local i; for i in {1..120}; do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
-wait_for as_tester niri msg version && ok "niri отвечает: $(as_tester niri msg version | tr -s '\n' ' ')" \
-    || { bad "niri не запустился"; as_tester journalctl --user --no-pager -b -n 60; journalctl --no-pager -b -u desktop -n 20; }
+greeter_uid=$(id -u greeter)
+wait_for test -e /run/user/$greeter_uid/ams-greeter-ready && ok "экран входа нарисован" \
+    || bad "экран входа: $(journalctl --no-pager -b -n 60 SYSLOG_IDENTIFIER=ams-greeter + _SYSTEMD_UNIT=greetd.service)"
+sleep 1
+ask shot greeter
+ask colors 1000
+ask type wrong
+ask keys ret
+sleep 4
+[ -z "$(session)" ] && layer greeter ams-greeter && ok "неверный пароль не пускает" || bad "неверный пароль: $(loginctl)"
+ask shot greeter-error
+ask sees ff8b8b 200
+type_password
+wait_for as_tester niri msg version && ok "вход по паролю, niri отвечает: $(as_tester niri msg version | tr -s '\n' ' ')" \
+    || { bad "сеанс не начался"; journalctl --no-pager -b -n 40 SYSLOG_IDENTIFIER=ams-greeter + _SYSTEMD_UNIT=greetd.service; as_tester journalctl --user --no-pager -b -n 60; }
+session_has Seat=seat0 && session_has Type=wayland && ok "сеанс Wayland на seat0" || bad "сеанс $(loginctl show-session "$(session)")"
+no_greeter() { ! pgrep -u greeter > /dev/null; }
+wait_for no_greeter && ok "экран входа завершился" || bad "процессы greeter: $(pgrep -a -u greeter)"
+
 as_tester niri msg outputs | grep -q Virtual-1 && ok "монитор найден" || bad "монитор: $(as_tester niri msg outputs)"
-session=$(loginctl show-user tester --property=Display --value)
-loginctl show-session "$session" | grep -qx Seat=seat0 && ok "сеанс на seat0" || bad "сеанс $session"
 as_tester niri validate -c /etc/niri/config.kdl 2>&1 | grep -q "config is valid" && ok "настройки niri верны" || bad "настройки niri"
+niri validate -c /etc/greetd/niri.kdl 2>&1 | grep -q "config is valid" && ok "настройки экрана входа верны" || bad "настройки экрана входа"
 [ "$(as_tester fc-match monospace:lang=ru family)" = "DejaVu Sans Mono" ] && ok "шрифт с кириллицей" || bad "шрифт: $(as_tester fc-match monospace)"
+wait_for layer tester ams-panel && wait_for layer tester ams-wallpaper && ok "панель и обои" \
+    || bad "слои: $(as_tester niri msg layers) $(as_tester journalctl --user --no-pager -b -u ams-shell -n 40)"
+wait_for shell '"layout":"EN"' && ok "панель знает раскладку" || bad "панель: $(shell .; as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state)"
+wait_for shell '"network":"ethernet"' && ok "панель видит сеть" || bad "сеть на панели"
+sleep 1
+ask shot desktop-empty
+ask colors 1000
+ask keys meta_l+spc
+wait_for shell '"layout":"RU"' && ok "Win+Пробел меняет раскладку на панели" || bad "раскладка на панели"
+ask keys meta_l+spc
+wait_for shell '"layout":"EN"' || bad "раскладка не вернулась"
+
+wait_for shell '"volume":[0-9]' && ok "панель видит звук" || bad "звук: $(as_tester wpctl status)"
+as_tester wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.35
+wait_for shell '"volume":35' && ok "громкость на панели" || bad "громкость на панели"
+as_tester wpctl set-mute @DEFAULT_AUDIO_SINK@ 1
+wait_for shell '"muted":true' && ok "выключенный звук на панели" || bad "выключенный звук"
+as_tester wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+for name in network audio; do
+    as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle $name
+    wait_for layer tester ams-flyout && ok "окно $name открывается" || bad "окно $name"
+    sleep 1
+    ask shot flyout-$name
+    ask keys esc
+    wait_for no_layer tester ams-flyout && ok "окно $name закрывается по Esc" || bad "окно $name не закрылось"
+done
+
+notify() {
+    as_tester busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications \
+        Notify susssasa{sv}i "Проверка" 0 "" "$1" "$2" 4 default "Открыть" ok "Хорошо" "${@:4}" "$3"
+}
+notify "Сборка закончена" "Все пакеты на месте. <b>Разметка</b> остаётся текстом." 5000 0 | grep -q "^u [0-9]" && ok "уведомление принято" || bad "уведомление не принято"
+as_tester busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications GetServerInformation | grep -q quickshell \
+    && ok "служба уведомлений" || bad "служба уведомлений"
+wait_for layer tester ams-notifications && ok "уведомление на экране" || bad "уведомления нет"
+
 as_tester niri msg action spawn -- foot sh -c 'echo; echo "  AMS: привет, niri!"; echo; uname -a; sleep 1000'
 window() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
 wait_for window foot && ok "окно терминала foot" || bad "нет окна foot: $(as_tester niri msg windows)"
-as_tester niri msg action spawn -- fuzzel
-layer() { as_tester niri msg layers | grep -q launcher; }
-wait_for layer && ok "меню fuzzel" || bad "нет меню fuzzel: $(as_tester niri msg layers)"
-sleep 10
-as_tester niri msg action screenshot-screen --path /tmp/desktop.png
-wait_for test -s /tmp/desktop.png && sleep 2 && ok "снимок экрана" || bad "снимок экрана"
-stty -F /dev/ttyS2 raw && base64 -w0 /tmp/desktop.png > /dev/ttyS2
+sleep 1
+ask shot desktop
+wait_for no_layer tester ams-notifications && ok "уведомление закрылось само" || bad "уведомление осталось"
+ask keys meta_l+d
+wait_for layer tester launcher && ok "меню fuzzel" || bad "нет меню fuzzel: $(as_tester niri msg layers)"
+ask keys esc
+
+ask keys meta_l+alt+l
+wait_for session_has LockedHint=yes && ok "Win+Alt+L блокирует экран" || bad "блокировка: $(as_tester journalctl --user --no-pager -b -u ams-lock -u ams-lockd -n 40)"
+sleep 1
+ask shot lock
+ask colors 1000
+ask type wrong
+ask keys ret
+sleep 4
+session_has LockedHint=yes && ok "неверный пароль не снимает блокировку" || bad "неверный пароль снял блокировку"
+ask shot lock-error
+ask sees ff8b8b 200
+old=$(lock_pid)
+kill -KILL "$old"
+new_lock() { local pid; pid=$(lock_pid); [ "$pid" != 0 ] && [ "$pid" != "$old" ] && session_has LockedHint=yes; }
+wait_for new_lock && ok "после падения блокировка вернулась" || bad "после падения блокировки нет"
+sleep 1
+ask shot lock-restarted
+type_password
+wait_for unlocked && ok "верный пароль снимает блокировку" || bad "блокировка не снялась: $(as_tester journalctl --user --no-pager -b -u ams-lock -n 40)"
+/usr/lib/ams-shell/lock-before-sleep && session_has LockedHint=yes && ok "перед сном экран закрывается" || bad "блокировка перед сном"
+[ "$(systemctl is-enabled ams-lock-sleep)" = enabled ] || bad "ams-lock-sleep выключена"
+sleep 1
+type_password
+wait_for unlocked && ok "после сна пароль подходит" || bad "после сна блокировка не снялась"
+
 failed=$(as_tester systemctl --user --failed --no-legend --plain --no-pager)
 [ -z "$failed" ] && ok "в сеансе упавших служб нет" || { bad "$failed"; as_tester journalctl --user --no-pager -b -n 40; }
+complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader' | sort -u | head -n 20)
+[ -z "$complaints" ] && ok "оболочка работает без ошибок QML" || bad "ошибки QML: $complaints"
+rm -f /run/user/$greeter_uid/ams-greeter-ready
 as_tester niri msg action quit --skip-confirmation 2> /dev/null
-stopped() { ! systemctl is-active --quiet desktop.service; }
-wait_for stopped && ok "выход из niri" || bad "niri-session не завершился"
+wait_for test -e /run/user/$greeter_uid/ams-greeter-ready && ok "после выхода возвращается экран входа" || bad "экран входа не вернулся"
 check_units
 finish
 END
 )
-cp "$ovmf_vars" "$tmp/vars.fd"
-# Окно QEMU рисуется на виртуальном экране, настоящий не нужен.
-wrapper=(env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1440x1000x24")
-run_test desktop "$test_head$desktop" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on -serial "file:$tmp/desktop.b64"
-wrapper=()
-# Пустой экран состоит почти из одного цвета.
-python3 - "$tmp/desktop.b64" out/logs/desktop.png <<'END'
-import base64, struct, sys, zlib
-png = base64.b64decode(open(sys.argv[1], "rb").read())
-open(sys.argv[2], "wb").write(png)
-pos, data = 8, b""
-while pos < len(png):
-    size, kind = struct.unpack(">I4s", png[pos : pos + 8])
-    if kind == b"IDAT":
-        data += png[pos + 8 : pos + 8 + size]
-    pos += size + 12
-if len(set(zlib.decompress(data))) < 32:
-    sys.exit("ОШИБКА: рабочий стол пустой, см. " + sys.argv[2])
-print("Снимок рабочего стола: " + sys.argv[2])
-END
+if wants desktop; then
+    echo "Экран входа, рабочий стол и блокировка"
+    cp "$ovmf_vars" "$tmp/vars.fd"
+    mkdir -p out/logs "$tmp/screen"
+    # Окно QEMU рисуется на виртуальном экране, настоящий не нужен. Снимки берутся с него же.
+    # Без WAYLAND_DISPLAY: в WSL окно открылось бы на рабочем столе Windows.
+    wrapper=(env -u WAYLAND_DISPLAY GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1440x1000x24 -fbdir $tmp/screen")
+    python3 ci/screen.py "$tmp/port.sock" "$tmp/qmp.sock" "$tmp/screen/Xvfb_screen0" out/logs &
+    screen=$!
+    run_test desktop "$test_head$desktop" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
+        -chardev "socket,id=port,path=$tmp/port.sock,server=on,wait=off" -serial chardev:port \
+        -qmp "unix:$tmp/qmp.sock,server=on,wait=off" \
+        -audiodev none,id=audio -device ich9-intel-hda -device hda-output,audiodev=audio
+    kill "$screen" 2> /dev/null || true
+    wrapper=()
+    echo "Снимки: out/logs/{greeter,desktop,lock}.png"
+fi
 
+wants vmware || exit 0
 echo "Устройства VMware: диск на PVSCSI и LSI Fusion MPT, сеть vmxnet3, звук HDA"
 vmware=$(cat <<'END'
 # Имя драйвера SCSI, к которому подключён диск sdX.

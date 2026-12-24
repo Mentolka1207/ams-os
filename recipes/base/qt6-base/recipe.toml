@@ -1,0 +1,33 @@
+[package]
+name = "qt6-base"
+version = "6.12.1"
+release = 1
+description = "Qt: основа, окна и шрифты для Wayland"
+url = "https://www.qt.io/"
+license = ["LGPL-3.0-only"]
+depends = ["glibc", "gcc-libs", "dbus", "fontconfig", "freetype", "harfbuzz", "libdrm", "libglvnd", "libpng", "libxkbcommon", "mesa", "pcre2", "wayland", "zlib", "zstd"]
+makedepends = ["cross-gcc", "qt-host", "wayland-protocols"]
+
+[[source]]
+url = "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz"
+sha256 = "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"
+
+[build]
+script = '''
+cmake -S qtbase-everywhere-src-$version -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D QT_UNITY_BUILD=ON \
+    -D INSTALL_LIBDIR=lib -D INSTALL_ARCHDATADIR=lib/qt6 -D INSTALL_LIBEXECDIR=lib/qt6 -D INSTALL_DATADIR=share/qt6 \
+    -D INSTALL_INCLUDEDIR=include/qt6 -D INSTALL_MKSPECSDIR=lib/qt6/mkspecs -D INSTALL_BINDIR=lib/qt6/bin \
+    -D QT_BUILD_EXAMPLES=OFF -D QT_BUILD_TESTS=OFF -D QT_GENERATE_SBOM=OFF \
+    -D INPUT_opengl=es2 -D FEATURE_egl=ON -D FEATURE_wayland=ON -D FEATURE_xcb=OFF -D FEATURE_vulkan=OFF \
+    -D FEATURE_eglfs=OFF -D FEATURE_linuxfb=OFF -D FEATURE_vnc=OFF -D FEATURE_libinput=OFF -D FEATURE_tslib=OFF \
+    -D FEATURE_glib=OFF -D FEATURE_icu=OFF -D FEATURE_openssl=OFF -D FEATURE_sql=OFF -D FEATURE_printsupport=OFF \
+    -D FEATURE_testlib=OFF -D FEATURE_fontconfig=ON -D FEATURE_dbus=ON -D INPUT_dbus=linked -D FEATURE_zstd=ON \
+    -D FEATURE_system_{zlib,png,pcre2,freetype,harfbuzz}=ON -D FEATURE_system_{jpeg,doubleconversion,libb2}=OFF
+# Без любой из этих частей оболочка не работает, а configure только молча её выключит.
+for feature in opengles2 egl wayland fontconfig dbus jpeg; do
+    grep -qE "^(QT_)?FEATURE_$feature(:[A-Z]+)?=ON" build/CMakeCache.txt || { echo "Qt собирается без $feature"; exit 1; }
+done
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''
