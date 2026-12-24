@@ -20,6 +20,7 @@ layout {
 }
 
 binds {
+    Mod+E hotkey-overlay-title="Файлы" { spawn "ams-files"; }
     Mod+Alt+L hotkey-overlay-title="Заблокировать экран" { spawn "systemctl" "--user" "--no-block" "start" "ams-lock.service"; }
     XF86MonBrightnessUp allow-when-locked=true hotkey-overlay-title=null { spawn "/usr/lib/ams-shell/ams-backlight" "+5"; }
     XF86MonBrightnessDown allow-when-locked=true hotkey-overlay-title=null { spawn "/usr/lib/ams-shell/ams-backlight" "-5"; }

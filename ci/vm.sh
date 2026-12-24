@@ -4,7 +4,7 @@
 #   ci/vm.sh niri   окно с экраном входа и рабочим столом, пароль пользователя tester пишется в терминал
 #   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
-#                   devices (яркость, батарея и Bluetooth на имитации) или vmware
+#                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -52,7 +52,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=${2:-all}
-case $part in all | boot | desktop | power | devices | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in all | boot | desktop | power | devices | apps | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -640,6 +640,157 @@ finish
 END
 )
 
+apps=$(cat <<'END'
+# Файловый менеджер и настройки. Мышь здесь почти не нужна: всё проверяется с клавиатуры.
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+home=/home/tester
+as_tester mkdir -p Картинки/Отпуск Документы "Заметки 2" "Заметки 10" .config/ams
+base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAAoElEQVR42u3RAQ0AAAjDsJvEJCrvA5pMwZrs6HIWABZgARZgARZgAQYswAIswAIswAIMWIAFWIAFWIAFWIABC7AAC7AAC7AAAxZgARZgARZgAQYswAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AAA7YAsAALsAALsAALMGABFmABFmABFmDAAizAAizAAizAAgxYgAVYgAVYgAX4VwXk0AsJGXnWCAAAAABJRU5ErkJggg== > $home/Картинки/wall.png
+echo привет > $home/readme.txt
+chown -R tester:tester $home
+start() { as_tester niri msg action spawn -- "$@"; }
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+titled() { as_tester niri msg windows | grep -q "Title: \"$1\""; }
+close() { as_tester niri msg action close-window; wait_for closed "$1" || bad "$1 не закрывается"; }
+
+# Меню программ находит обе по русскому названию, Win+E открывает файлы сразу.
+ask keys meta_l+e
+wait_for opened ams-files && ok "Win+E открывает файлы" || bad "файлы: $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
+as_tester niri msg action maximize-column
+sleep 1
+ask shot files
+# Папки сверху, «Заметки 2» раньше «Заметки 10»: четвёртая папка это Картинки, пятая строка readme.txt.
+ask keys end
+ask keys ctrl+c
+sleep 0.5
+ask keys home
+ask keys ret
+wait_for titled Документы && ok "Enter открывает папку" || bad "окна: $(as_tester niri msg windows)"
+ask keys ctrl+v
+wait_for test -e $home/Документы/readme.txt && ok "копирование между папками" || bad "копирование: $(ls -R $home)"
+ask keys ctrl+v
+sleep 1
+ask shot files-conflict
+ask keys esc
+sleep 0.5
+[ "$(ls $home/Документы)" = readme.txt ] && ok "вопрос о занятом имени, Esc ничего не меняет" || bad "занятое имя: $(ls $home/Документы)"
+# Сочетания работают и в русской раскладке: вырезать и вставить уровнем выше.
+echo важное > $home/Документы/note.txt; chown tester: $home/Документы/note.txt
+sleep 1
+ask keys home
+ask keys meta_l+spc
+sleep 0.5
+ask keys ctrl+x
+sleep 0.5
+ask keys backspace
+wait_for titled tester || bad "Backspace не поднял на уровень выше"
+sleep 0.5
+ask keys ctrl+v
+wait_for test -e $home/note.txt && [ ! -e $home/Документы/note.txt ] && ok "перенос в русской раскладке" || bad "перенос: $(ls -R $home)"
+ask keys meta_l+spc
+sleep 1
+ask keys f2
+sleep 0.5
+ask type list
+ask keys ret
+wait_for test -e $home/list.txt && ok "новое имя сохраняет расширение" || bad "имя: $(ls $home)"
+sleep 1
+ask keys ret
+wait_for opened foot && ok "текст открывается в nano" || bad "текст: $(as_tester niri msg windows)"
+sleep 1
+ask shot files-text
+ask keys ctrl+x
+wait_for closed foot || bad "nano не закрылся"
+sleep 0.5
+ask keys delete
+wait_for test -e $home/.local/share/Trash/files/list.txt && [ ! -e $home/list.txt ] && ok "Del убирает в корзину" || bad "корзина: $(ls -R $home)"
+# Меню клавиши Menu то же, что у правой кнопки мыши. В корзине первый пункт «Вернуть».
+sleep 1
+ask keys end
+ask keys compose
+sleep 1
+ask shot files-menu
+ask keys esc
+sleep 0.5
+click 90 258
+wait_for titled Корзина && ok "щелчок слева открывает корзину" || bad "корзина: $(as_tester niri msg windows)"
+sleep 1
+click 300 172
+sleep 0.5
+ask keys compose
+sleep 1
+ask shot files-trash
+click 330 149
+wait_for test -e $home/list.txt && ok "файл вернулся из корзины" || bad "возврат: $(ls -R $home)"
+sleep 1
+ask shot files-trash-empty
+ask keys ctrl+l
+sleep 0.5
+ask keys ctrl+a
+ask type /etc
+ask keys ret
+wait_for titled etc && ok "переход по набранному пути" || bad "путь: $(as_tester niri msg windows)"
+ask keys ctrl+shift+n
+sleep 0.5
+ask keys ret
+sleep 1
+ask shot files-denied
+ask sees 0b1220 1000
+ask keys esc
+close ams-files
+
+start ams-files $home/Картинки/wall.png
+wait_for titled Картинки || bad "папка с картинкой не открылась"
+sleep 1
+ask keys ret
+wait_for titled wall.png && ok "картинка открывается" || bad "картинка: $(as_tester niri msg windows)"
+sleep 1
+ask shot picture
+ask sees 00aa55 5000
+ask keys esc
+close ams-files
+
+start ams-settings
+wait_for opened ams-settings && ok "настройки открываются" || bad "настройки: $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
+as_tester niri msg action maximize-column
+sleep 1
+ask shot settings
+settings=$home/.config/ams/shell.json
+ask keys ret
+sleep 1.5
+ask keys down
+ask shot settings-picker
+ask keys ret
+wait_for grep -q '"wallpaper": "/home/tester/Картинки/wall.png"' $settings && ok "обои записаны" || bad "обои: $(cat $settings)"
+sleep 1
+ask shot settings-wallpaper
+ask keys tab
+ask keys tab
+ask keys down
+wait_for grep -q '"lockAfterMinutes": 15' $settings && grep -q wall.png $settings && ok "время блокировки записано" || bad "блокировка: $(cat $settings)"
+sleep 1
+ask shot settings-lock
+close ams-settings
+sleep 2
+ask shot settings-desktop
+ask sees 00aa55 100000
+echo '{ сломано' > $settings
+start ams-settings
+wait_for opened ams-settings
+sleep 2
+ask shot settings-broken
+ask sees ff8b8b 100
+[ "$(cat $settings)" = '{ сломано' ] && ok "испорченные настройки не перезаписаны" || bad "настройки: $(cat $settings)"
+close ams-settings
+echo "{}" > $settings
+finish
+END
+)
+
 # run_desktop <имя журнала> <скрипт> [параметры QEMU]
 run_desktop() {
     local log=$1 script=$2
@@ -688,6 +839,11 @@ if wants devices; then
     tar -C "$tmp/devices" -cf "$tmp/devices.tar" .
     run_desktop devices "$devices" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/devices.tar" \
         -device virtio-blk-pci,drive=devices,serial=test-devices
+fi
+
+if wants apps; then
+    echo "Файловый менеджер и настройки"
+    run_desktop apps "$apps"
 fi
 
 wants vmware || exit 0

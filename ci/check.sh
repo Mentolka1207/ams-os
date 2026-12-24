@@ -66,6 +66,10 @@ done < <(find "$image/usr" -type f -print0)
 [ "$count" -gt 100 ] || fail "проверено подозрительно мало файлов: $count"
 echo "  проверено файлов: $count"
 
+step "X11 в системе нет"
+found=$(find "$image/usr" \( -name 'libX*.so*' -o -name 'libxcb*.so*' -o -name Xwayland \) -print)
+[ -z "$found" ] || fail "библиотеки X11: $found"
+
 step "Запуск внутри образа"
 bwrap --ro-bind "$image" / --proc /proc --dev /dev --tmpfs /tmp --unshare-all \
     --uid 0 --gid 0 --clearenv --setenv PATH /usr/bin --setenv LC_ALL C.UTF-8 \
