@@ -10,14 +10,28 @@ PanelWindow {
     color: Theme.surface
     WlrLayershell.namespace: "ams-panel"
 
+    Workspaces {
+        id: workspaces
+        anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+        output: root.screen?.name ?? ""
+        limit: Math.round(root.width * 0.3)
+    }
+
     PanelButton {
-        // На узком экране часы сдвигаются влево, чтобы кнопки их не закрывали.
-        x: Math.max(8, Math.min(Math.round((parent.width - width) / 2), buttons.x - width - 8))
+        // На узком экране часы сдвигаются влево, чтобы кнопки их не закрывали, но не дальше пространств. Совсем мало места: остаётся время.
+        readonly property real start: workspaces.x + workspaces.width + 8
+        x: Math.max(start, Math.min(Math.round((parent.width - width) / 2), buttons.x - width - 8))
         anchors.verticalCenter: parent.verticalCenter
-        text: Time.shortDate + "   " + Time.time
+        text: date.width + 34 > buttons.x - start ? Time.time : date.text
         bold: true
         active: calendar.visible
         onClicked: Flyouts.toggle("calendar", root.screen)
+    }
+
+    TextMetrics {
+        id: date
+        font { family: Theme.font; pixelSize: Theme.textSize; bold: true }
+        text: Time.shortDate + "   " + Time.time
     }
 
     Row {

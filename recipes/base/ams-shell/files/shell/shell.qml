@@ -73,6 +73,9 @@ ShellRoot {
                 theme: Theme.chosen,
                 night: Theme.colors.night,
                 layout: Niri.layoutCode,
+                // Видимое пространство в скобках, требующее внимания с восклицательным знаком.
+                workspaces: Quickshell.screens.map(screen => screen.name + ": " + Niri.workspacesOn(screen.name).map(workspace =>
+                    (workspace.is_active ? "[" + workspace.idx + "]" : workspace.idx) + (workspace.is_urgent ? "!" : "")).join(" ")),
                 network: Network.icon,
                 volume: Audio.available ? Audio.percent : null,
                 muted: Audio.muted,
