@@ -1,0 +1,16 @@
+[package]
+name = "test-tray"
+version = "1"
+release = 1
+description = "Значок в трее с меню для ci/vm.sh, в систему не попадает"
+license = ["MIT"]
+bootstrap = true
+makedepends = ["cross-gcc", "glibc", "systemd"]
+
+[build]
+script = '''
+install -d "$pkgdir/tools/share/$name"
+$TARGET-gcc $CFLAGS -std=gnu23 -Wall -Wextra -Wno-unused-parameter -Werror \
+    -o "$pkgdir/tools/share/$name/test-tray" \
+    "$filesdir/test-tray.c" -lsystemd
+'''

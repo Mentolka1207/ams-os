@@ -1,0 +1,21 @@
+[package]
+name = "hicolor-icon-theme"
+version = "0.18"
+release = 1
+description = "Основа темы значков: без неё значки чужих программ в трее не находятся по имени"
+url = "https://www.freedesktop.org/wiki/Software/icon-theme/"
+license = ["GPL-2.0-only"]
+arch = "any"
+depends = ["filesystem"]
+
+[[source]]
+url = "https://icon-theme.freedesktop.org/releases/hicolor-icon-theme-0.18.tar.xz"
+sha256 = "db0e50a80aa3bf64bb45cbca5cf9f75efd9348cf2ac690b907435238c3cf81d7"
+
+[build]
+script = '''
+cd "$name-$version"
+# Meson здесь только раскладывал бы файл и пустые папки: их создают пакеты со значками.
+install -Dm644 index.theme "$pkgdir/usr/share/icons/hicolor/index.theme"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+'''

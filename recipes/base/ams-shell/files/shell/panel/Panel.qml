@@ -7,6 +7,7 @@ PanelWindow {
     id: root
     anchors { left: true; right: true; top: true }
     implicitHeight: Theme.panelHeight
+    readonly property int trayPlaces: width < 1000 ? 3 : 6
     color: Theme.surface
     WlrLayershell.namespace: "ams-panel"
 
@@ -38,6 +39,22 @@ PanelWindow {
         id: buttons
         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
         spacing: 4
+
+        Repeater {
+            model: Tray.items.slice(0, root.trayPlaces)
+
+            TrayIcon {
+                screen: root.screen
+            }
+        }
+
+        PanelButton {
+            id: more
+            visible: Tray.items.length > root.trayPlaces
+            icon: "more"
+            active: trayMore.visible
+            onClicked: Flyouts.toggle("trayMore", root.screen)
+        }
 
         PanelButton {
             icon: "bell"
@@ -100,6 +117,19 @@ PanelWindow {
             active: power.visible
             onClicked: Flyouts.toggle("power", root.screen)
         }
+    }
+
+    TrayFlyout {
+        name: "tray"
+        monitor: root.screen
+    }
+
+    TrayMoreFlyout {
+        id: trayMore
+        name: "trayMore"
+        monitor: root.screen
+        places: root.trayPlaces
+        at: buttons.x + more.x + more.width / 2
     }
 
     NotificationsFlyout {

@@ -4,7 +4,7 @@ version = "0.13"
 release = 1
 description = "Оболочка AMS: панель, обои, уведомления, экран входа и блокировка"
 license = ["MIT"]
-depends = ["glibc", "ams-apps", "bash", "dejavu-fonts", "greetd", "niri", "procps-ng", "quickshell", "systemd", "upower"]
+depends = ["glibc", "ams-apps", "bash", "dejavu-fonts", "greetd", "hicolor-icon-theme", "niri", "procps-ng", "quickshell", "systemd", "upower"]
 makedepends = ["cross-gcc", "qt-host"]
 backup = ["etc/greetd/niri.kdl", "etc/pam.d/ams-lock"]
 

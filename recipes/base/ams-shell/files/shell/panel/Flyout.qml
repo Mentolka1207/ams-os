@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.common
 
-// Окно под панелью, справа или посередине. Закрывается по Esc и по щелчку мимо.
+// Окно под панелью: справа, посередине или под точкой at. Закрывается по Esc и по щелчку мимо.
 PanelWindow {
     id: root
     default property alias content: column.data
@@ -12,6 +12,7 @@ PanelWindow {
     required property ShellScreen monitor
     property int cardWidth: 340
     property bool centered: false
+    property real at: -1
 
     screen: monitor
     visible: Flyouts.name === name && Flyouts.screen === monitor
@@ -28,7 +29,8 @@ PanelWindow {
     }
 
     Rectangle {
-        x: root.centered ? Math.round((parent.width - width) / 2) : parent.width - width - 8
+        x: root.at >= 0 ? Math.max(8, Math.min(parent.width - width - 8, Math.round(root.at - width / 2)))
+            : root.centered ? Math.round((parent.width - width) / 2) : parent.width - width - 8
         y: Theme.panelHeight + 8
         width: root.cardWidth
         height: column.implicitHeight + 32

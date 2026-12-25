@@ -78,6 +78,8 @@ ShellRoot {
                     (workspace.is_active ? "[" + workspace.idx + "]" : workspace.idx) + (workspace.is_urgent ? "!" : "")).join(" ")),
                 history: History.entries.map(entry => entry.app + "|" + entry.summary + "|" + entry.body),
                 unread: History.unread,
+                tray: Tray.items.map(item => item.id),
+                trayMenu: Tray.path.length,
                 network: Network.icon,
                 volume: Audio.available ? Audio.percent : null,
                 muted: Audio.muted,
