@@ -28,11 +28,13 @@ Scope {
             if (notification.appName === "Батарея")
                 dropBattery();
             notification.tracked = true;
+            History.add(notification);
         }
     }
 
     PanelWindow {
-        visible: server.trackedNotifications.values.length > 0
+        // Открытая история показывает те же уведомления, карточки ждут, пока её закроют.
+        visible: server.trackedNotifications.values.length > 0 && !History.open
         anchors { top: true; right: true }
         margins { top: 8; right: 8 }
         implicitWidth: 360

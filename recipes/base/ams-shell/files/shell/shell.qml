@@ -76,6 +76,8 @@ ShellRoot {
                 // Видимое пространство в скобках, требующее внимания с восклицательным знаком.
                 workspaces: Quickshell.screens.map(screen => screen.name + ": " + Niri.workspacesOn(screen.name).map(workspace =>
                     (workspace.is_active ? "[" + workspace.idx + "]" : workspace.idx) + (workspace.is_urgent ? "!" : "")).join(" ")),
+                history: History.entries.map(entry => entry.app + "|" + entry.summary + "|" + entry.body),
+                unread: History.unread,
                 network: Network.icon,
                 volume: Audio.available ? Audio.percent : null,
                 muted: Audio.muted,

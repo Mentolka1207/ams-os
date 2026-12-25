@@ -17,7 +17,7 @@ Rectangle {
 
     Timer {
         interval: Math.max(1000, root.timeout)
-        running: root.timeout > 0 && !hover.hovered
+        running: root.timeout > 0 && !hover.hovered && !History.open
         onTriggered: root.notification.expire()
     }
 

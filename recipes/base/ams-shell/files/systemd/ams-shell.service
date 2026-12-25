@@ -8,6 +8,10 @@ StartLimitBurst=10
 [Service]
 # Панель следит за настройками и темами в этих папках, поэтому они нужны заранее.
 ConfigurationDirectory=ams ams/themes
+# История уведомлений: переживает перезапуск панели, чужим не видна, при выходе пользователя пропадает.
+RuntimeDirectory=ams
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 Slice=session.slice
 Environment=QT_QPA_PLATFORM=wayland
 ExecStart=/usr/bin/quickshell --no-color -p /usr/share/ams-shell/shell.qml

@@ -39,6 +39,13 @@ PanelWindow {
         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
         spacing: 4
 
+        PanelButton {
+            icon: "bell"
+            text: History.unread || ""
+            active: notifications.visible
+            onClicked: Flyouts.toggle("notifications", root.screen)
+        }
+
         LayoutBadge {
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -93,6 +100,12 @@ PanelWindow {
             active: power.visible
             onClicked: Flyouts.toggle("power", root.screen)
         }
+    }
+
+    NotificationsFlyout {
+        id: notifications
+        name: "notifications"
+        monitor: root.screen
     }
 
     NetworkFlyout {
