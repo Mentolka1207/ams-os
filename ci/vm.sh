@@ -369,6 +369,15 @@ as_tester systemctl --user restart ams-shell
 wait_for layer tester ams-panel
 sleep 3
 no_layer tester ams-notifications && ok "после перезапуска панель не повторяет напоминание" || bad "повторное напоминание: $(cat $folder/reminders.json)"
+# В 0.12 и 0.13 отметка стояла в самом событии, а reminders.json не было.
+as_tester systemctl --user stop ams-shell
+rm $folder/reminders.json
+event $(date -d yesterday +%F) 10:00
+sed -i 's/"reminded": *false/"reminded": true/' $events
+as_tester systemctl --user start ams-shell
+wait_for layer tester ams-panel
+sleep 3
+grep -q '"reminded": true' $events && no_layer tester ams-notifications && ok "о том, о чём напомнила 0.13, молчит" || bad "напоминание после обновления: $(cat $events)"
 as_tester systemctl --user stop ams-shell
 event $(date -d yesterday +%F) 10:00
 as_tester systemctl --user start ams-shell
