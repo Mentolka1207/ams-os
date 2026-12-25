@@ -257,19 +257,99 @@ Check("темы: файл с ошибкой заменяет тёмная", () =
     }) && Fresh("th4", """{ "theme": "нет" }""").Current().Problem != null && Fresh("th5").Current() == (ColorTheme.Dark, null)
         && Fresh("th7", "{").Current().Problem != null;
 });
-Check("темы: цвета для niri и fuzzel", () =>
+Check("темы: цвета для niri, fuzzel и Kitty", () =>
 {
     var themes = Fresh("th6", """{ "theme": "light" }""");
     var config = new ShellConfig(At("th6", "shell.json"));
     var colors = At("th6", "colors");
     themes.Generate(colors);
-    var made = File.ReadAllText(At("th6", "colors", "niri.kdl")).Contains("active-color \"#0b62a8\"") && File.ReadAllText(At("th6", "colors", "fuzzel.ini")).Contains("background=f6f8fbff");
+    var made = File.ReadAllText(At("th6", "colors", "niri.kdl")).Contains("active-color \"#0b62a8\"") && File.ReadAllText(At("th6", "colors", "fuzzel.ini")).Contains("background=f6f8fbff")
+        && File.ReadAllText(At("th6", "colors", "kitty.conf")) is var kitty && kitty.Contains("\nbackground #f6f8fb\n") && kitty.Contains("\ncolor15 #");
     config.SetTheme("нет такой");
     themes.Generate(colors);
     return made && Directory.GetFileSystemEntries(colors).Length == 0;
 });
+Check("темы: цветной текст в терминале читается", () => new[] { ColorTheme.Dark, Fresh("th8").Load("light") }.All(theme =>
+    Enumerable.Range(1, 15).All(i => i == 8 || ColorTheme.Contrast(theme["night"], theme.Kitty().Split('\n').First(line => line.StartsWith($"color{i} "))[^7..]) >= 4.5)));
 Check("темы: смесь и контраст", () => ColorTheme.Mix("#000000", "#ff8040", 0.5) == "#804020" && Math.Abs(ColorTheme.Contrast("#ffffff", "#000000") - 21) < 0.001
     && ColorTheme.Dark.Unreadable().Any() == false && (ColorTheme.Dark with { Colors = new Dictionary<string, string>(ColorTheme.Dark.Colors) { ["text"] = "#0b1220" } }).Unreadable().First().Text == "text");
+
+Check("калькулятор: счёт", () => new (string Text, string Answer)[]
+{
+    ("0,1+0,2", "0,3"), ("0,3−0,1×3", "0"), ("2+2×2", "6"), ("(2+2)×2", "8"), ("2(3+4", "14"), ("8÷2÷2", "2"), ("10−4−3", "3"),
+    ("−5×−2", "10"), ("200+10%", "220"), ("200−10%", "180"), ("50×10%", "5"), ("1÷3", "0,333333333333333"),
+    ("123456789×1000000", "123456789000000"), ("1,5e+21×2", "3e+21"), ("5÷0", "Infinity"), ("1÷(5÷0)", "Infinity"),
+    ("2+", "NaN"), ("2)", "NaN"), ("1,2,3", "NaN"), ("", "NaN"), (",", "NaN"), (",5+5,", "5,5"), ("1÷1000000", "0,000001"),
+    ("1÷10000000", "1e−7"), ("1e−7×2", "2e−7"), ("10000000000×10000000000", "100000000000000000000"),
+    ("2−5", "−3"), (new string('(', 100000) + "1", "NaN"), (new string('−', 100000) + "1", "NaN"),
+}.All(pair =>
+{
+    var got = Calculator.Format(Calculator.Evaluate(pair.Text));
+    if (got != pair.Answer) Console.WriteLine($"{pair.Text[..Math.Min(40, pair.Text.Length)]} = {got}, а не {pair.Answer}");
+    return got == pair.Answer;
+}));
+Check("калькулятор: кнопки", () => new (string Keys, string Shown)[]
+{
+    ("7/2", "7÷2"), ("7/2=", "3,5"), ("7/2=1", "1"), ("7/2=+1=", "4,5"), ("1..5", "1,5"), ("1+*2", "1×2"), ("2*-3=", "−6"), ("2*-+3", "2+3"),
+    ("*5", "5"), ("-5", "−5"), ("12⌫", "1"), ("7/2=⌫", ""), ("12C", ""), ("(1+2)*3=", "9"), ("я7", "7"), ("=", ""),
+}.All(pair =>
+{
+    var calculator = new Calculator();
+    foreach (var key in pair.Keys) calculator.Press(key);
+    if (calculator.Expression != pair.Shown) Console.WriteLine($"{pair.Keys}: {calculator.Expression}, а не {pair.Shown}");
+    return calculator.Expression == pair.Shown;
+}));
+Check("калькулятор: ошибки, подсказка и прошлые вычисления", () =>
+{
+    var calculator = new Calculator();
+    calculator.Paste(" 5 / 0 =");
+    calculator.Press('=');
+    var zero = calculator.Error.StartsWith("На ноль") && calculator.Expression == "5÷0" && calculator.History.Count == 0;
+    calculator.Press('C');
+    calculator.Paste("1 200,5 * 2");
+    var preview = calculator.Preview == "= 2401" && calculator.Error == "";
+    calculator.Press('=');
+    calculator.Press('=');
+    calculator.Press('8');
+    calculator.Press('=');
+    var history = calculator.History.SequenceEqual([new("1200,5×2", "2401")]);
+    calculator.Recall(calculator.History[0]);
+    calculator.Press('+');
+    return zero && preview && history && calculator.Expression == "2401+" && calculator.Above == "1200,5×2 =";
+});
+Check("календарь: время", () => new (string Text, string? Time)[]
+{
+    ("", ""), ("9", "09:00"), ("930", "09:30"), ("1530", "15:30"), ("9:30", "09:30"), ("09.30", "09:30"), (" 23 59 ", "23:59"),
+    ("99", null), ("24", null), ("9:60", null), ("9:3", null), ("93000", null), ("утро", null), ("-1", null), ("9:-1", null),
+}.All(pair => (Events.TryTime(pair.Text, out var time) ? new CalendarEvent(0, default, time, "", 0).TimeText : null) == pair.Time));
+Check("календарь: даты", () => Dates.Month(new(2026, 5, 9)) == "Май 2026" && Dates.Long(new(2026, 12, 25)) == "25 декабря, пятница"
+    && Dates.Grid(new(2026, 12, 25)) == new DateOnly(2026, 11, 30) && Dates.Grid(new(2027, 2, 1)) == new DateOnly(2027, 2, 1));
+Check("календарь: события прежней версии, добавление, изменение, удаление", () =>
+{
+    var file = Write(At("cal", "calendar.json"), """[{ "id": 4, "date": "2026-12-31", "time": "", "title": "Ёлка", "remind": 1440, "reminded": true, "своё": 1 }]""");
+    var events = new Events(file);
+    var old = events.Load().Single() == new CalendarEvent(4, new(2026, 12, 31), null, "Ёлка", 1440);
+    var added = events.Save(new(0, new(2999, 1, 2), new(9, 5), "Врач", 10));
+    events.Save(events.Load()[0] with { Date = new(2999, 1, 1), Title = "Ёлка и гости" });
+    var text = File.ReadAllText(file);
+    var changed = added.Id == 5 && events.Load().Count == 2 && text.Contains("\"title\": \"Ёлка и гости\"") && text.Contains("\"своё\": 1")
+        && text.Contains("\"time\": \"09:05\"") && !text.Contains("\"reminded\": true");
+    events.Remove(4);
+    var past = events.Save(new(0, new(2020, 1, 1), null, "Прошлое", 0));
+    return old && changed && events.Load().Select(item => item.Id).SequenceEqual([5, past.Id]) && File.ReadAllText(file).Contains("\"reminded\": true")
+        && new Events(At("cal", "нет.json")).Load().Count == 0;
+});
+Check("календарь: испорченный файл не перезаписывается", () => new[]
+{
+    "[{ сломано", "{}", "[1]", "[null]", """[{ "id": 1 }]""", """[{ "id": "1", "date": "2026-12-31", "time": "", "title": "а", "remind": 0 }]""",
+    """[{ "id": 1, "date": "2026-02-30", "time": "", "title": "а", "remind": 0 }]""", """[{ "id": 1, "date": "2026-12-31", "time": "25:00", "title": "а", "remind": 0 }]""",
+}.All(text =>
+{
+    var events = new Events(Write(At("cal2", "calendar.json"), text));
+    bool Refuses(Action action) { try { action(); return false; } catch (InvalidDataException) { return true; } }
+    return Refuses(() => events.Load()) && Refuses(() => events.Save(new(0, new(2026, 1, 1), null, "а", 0))) && Refuses(() => events.Remove(1))
+        && File.ReadAllText(events.Path) == text;
+}));
 
 if (Directory.Exists(At("r2")))
     File.SetUnixFileMode(At("r2"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

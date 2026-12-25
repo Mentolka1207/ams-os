@@ -62,8 +62,6 @@ ShellRoot {
 
     Notifications {}
 
-    CalculatorWindow {}
-
     // Для проверок и своих сочетаний клавиш: quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state
     IpcHandler {
         target: "shell"
@@ -92,21 +90,16 @@ ShellRoot {
                 bluetoothBlocked: Bluetooth.adapter?.blocked ?? false,
                 calendar: Calendar.title,
                 events: Events.on(Calendar.selected).map(event => event.time + " " + event.title),
-                calculator: Calculator.visible ? Calculator.expression : null,
-                calculatorError: Calculator.error,
+                calculator: Niri.calculator !== null,
                 powerError: Power.error
             });
         }
 
         function toggle(name: string): void {
             if (name === "calculator")
-                Calculator.visible = !Calculator.visible;
+                Niri.toggleCalculator();
             else
                 Flyouts.toggle(name);
-        }
-
-        function calculate(expression: string): string {
-            return Calculator.format(Calculator.evaluate(expression));
         }
     }
 

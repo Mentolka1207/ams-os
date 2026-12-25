@@ -11,6 +11,8 @@ Singleton {
     readonly property string layoutName: layouts[current] ?? ""
     readonly property string layoutCode: code(layoutName)
     property var workspaces: []
+    // Окно калькулятора, если оно открыто: кнопка на панели его закрывает.
+    property var calculator: null
 
     // niri отдаёт названия из xkeyboard-config: «English (US)», «Russian».
     function code(name) {
@@ -31,6 +33,13 @@ Singleton {
     function focusWorkspace(id) {
         commands.write(JSON.stringify({ Action: { FocusWorkspace: { reference: { Id: id } } } }) + "\n");
         commands.flush();
+    }
+
+    function toggleCalculator() {
+        if (calculator === null)
+            Quickshell.execDetached(["ams-calculator"]);
+        else
+            Quickshell.execDetached(["niri", "msg", "action", "close-window", "--id", String(calculator)]);
     }
 
     // Соединение, отданное под события, команд больше не принимает.
@@ -87,6 +96,15 @@ Singleton {
                 } else if (event.WorkspaceActiveWindowChanged) {
                     const { workspace_id, active_window_id } = event.WorkspaceActiveWindowChanged;
                     root.workspaces = root.workspaces.map(workspace => workspace.id === workspace_id ? Object.assign({}, workspace, { active_window_id }) : workspace);
+                } else if (event.WindowsChanged) {
+                    root.calculator = event.WindowsChanged.windows.find(window => window.app_id === "ams-calculator")?.id ?? null;
+                } else if (event.WindowOpenedOrChanged) {
+                    const { id, app_id } = event.WindowOpenedOrChanged.window;
+                    if (app_id === "ams-calculator")
+                        root.calculator = id;
+                } else if (event.WindowClosed) {
+                    if (event.WindowClosed.id === root.calculator)
+                        root.calculator = null;
                 } else if (event.WorkspaceUrgencyChanged) {
                     const { id, urgent } = event.WorkspaceUrgencyChanged;
                     root.workspaces = root.workspaces.map(workspace => workspace.id === id ? Object.assign({}, workspace, { is_urgent: urgent }) : workspace);

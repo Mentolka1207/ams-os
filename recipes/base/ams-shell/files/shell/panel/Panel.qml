@@ -69,8 +69,8 @@ PanelWindow {
 
         PanelButton {
             icon: "calculator"
-            active: Calculator.visible
-            onClicked: Calculator.visible = !Calculator.visible
+            active: Niri.calculator !== null
+            onClicked: Niri.toggleCalculator()
         }
 
         PanelButton {

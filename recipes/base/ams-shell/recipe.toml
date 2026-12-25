@@ -1,10 +1,10 @@
 [package]
 name = "ams-shell"
-version = "0.13"
+version = "0.14"
 release = 1
 description = "Оболочка AMS: панель, обои, уведомления, экран входа и блокировка"
 license = ["MIT"]
-depends = ["glibc", "ams-apps", "bash", "dejavu-fonts", "greetd", "hicolor-icon-theme", "niri", "procps-ng", "quickshell", "systemd", "upower"]
+depends = ["glibc", "ams-apps", "bash", "dejavu-fonts", "greetd", "hicolor-icon-theme", "niri", "procps-ng", "quickshell", "systemd", "upower", "xwayland-satellite"]
 makedepends = ["cross-gcc", "qt-host"]
 backup = ["etc/greetd/niri.kdl", "etc/pam.d/ams-lock"]
 
@@ -36,7 +36,6 @@ ln -s -t "$wants" ../ams-shell.service ../ams-lockd.service
 wants=$pkgdir/usr/lib/systemd/system/sockets.target.wants
 install -d "$wants"
 ln -s -t "$wants" ../ams-power.socket
-install -Dm644 "$filesdir/ams-calculator.desktop" "$pkgdir/usr/share/applications/ams-calculator.desktop"
 
 install -Dm644 "$filesdir/greeter.kdl" "$pkgdir/etc/greetd/niri.kdl"
 install -Dm644 "$filesdir/ams-lock.pam" "$pkgdir/etc/pam.d/ams-lock"

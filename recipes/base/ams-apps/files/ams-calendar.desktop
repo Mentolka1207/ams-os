@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Календарь
+Name[en]=Calendar
+Comment=Месяц, события и напоминания
+Exec=/usr/bin/ams-calendar
+Categories=Office;Calendar;

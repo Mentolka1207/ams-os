@@ -11,7 +11,7 @@ layer-rule {
 
 // Калькулятор не встаёт в ряд с окнами, а лежит поверх них.
 window-rule {
-    match app-id="^org\\.quickshell$" title="^Калькулятор$"
+    match app-id="^ams-calculator$"
     open-floating true
 }
 

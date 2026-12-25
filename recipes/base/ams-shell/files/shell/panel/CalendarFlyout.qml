@@ -1,15 +1,21 @@
 import QtQuick
+import Quickshell
 import qs.common
 
-// Месяц и события под часами. Листают стрелки, клавиши влево и вправо и колесо мыши.
+// Маленький месяц под часами: листают стрелки, клавиши влево и вправо и колесо мыши.
+// События меняет программа ams-calendar, здесь они только видны.
 Flyout {
     id: root
     centered: true
     cardWidth: 340
     onVisibleChanged: {
         Calendar.show(0);
-        form.reset();
         month.forceActiveFocus();
+    }
+
+    function openCalendar() {
+        Quickshell.execDetached(["ams-calendar", Events.key(Calendar.selected)]);
+        Flyouts.close();
     }
 
     Item {
@@ -17,7 +23,8 @@ Flyout {
         width: parent.width
         height: body.height
         focus: true
-        KeyNavigation.tab: form.first
+        Keys.onReturnPressed: root.openCalendar()
+        Keys.onEnterPressed: root.openCalendar()
         Keys.onLeftPressed: Calendar.show(Calendar.shift - 1)
         Keys.onRightPressed: Calendar.show(Calendar.shift + 1)
 
@@ -151,30 +158,25 @@ Flyout {
         clip: true
         model: Events.on(Calendar.selected)
 
-        delegate: Item {
-            id: row
+        delegate: ListRow {
             required property var modelData
             width: ListView.view.width
-            height: 36
-
-            ListRow {
-                width: parent.width - remove.width
-                icon: row.modelData.remind >= 0 ? "bell" : ""
-                text: (row.modelData.time ? row.modelData.time + "  " : "") + row.modelData.title
-            }
-
-            PanelButton {
-                id: remove
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                icon: "close"
-                iconSize: 12
-                onClicked: Events.remove(row.modelData.id)
-            }
+            icon: modelData.remind >= 0 ? "bell" : ""
+            text: (modelData.time ? modelData.time + "  " : "") + modelData.title
         }
     }
 
-    EventForm {
-        id: form
+    Label {
+        visible: text !== ""
         width: parent.width
+        wrapMode: Text.Wrap
+        text: Events.error
+        color: Theme.danger
+    }
+
+    ListRow {
+        text: "Открыть календарь"
+        icon: "next"
+        onClicked: root.openCalendar()
     }
 }

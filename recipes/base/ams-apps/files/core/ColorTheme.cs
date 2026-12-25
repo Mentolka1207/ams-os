@@ -119,6 +119,28 @@ sealed record ColorTheme(string Id, string Name, bool Light, IReadOnlyDictionary
             text.Append($"{key}={this[color][1..]}ff\n");
         return text.ToString();
     }
+
+    /// <summary>Цвета Kitty. Шестнадцать цветов терминала: чего нет в теме, то подобрано под светлый или тёмный фон.</summary>
+    public string Kitty()
+    {
+        var (green, purple, cyan) = Light ? ("#2b6e2f", "#7a3e9d", "#0b6b75") : ("#8fd694", "#cfa8ff", "#7fe0e0");
+        // Чёрный и белый: на них пишут и ими пишут, поэтому оба видны на фоне темы.
+        var black = Light ? this["text"] : this["line"];
+        var text = new StringBuilder("# Создаёт ams-theme, правки пропадут. Тему выбирают в «Настройках».\n");
+        foreach (var (key, color) in new[]
+        {
+            ("foreground", this["text"]), ("background", this["night"]), ("cursor", this["accent"]), ("cursor_text_color", this["night"]),
+            ("selection_foreground", this["text"]), ("selection_background", this["hover"]), ("url_color", this["accent"]),
+            ("wayland_titlebar_color", this["surface"]), ("active_border_color", this["accent"]), ("inactive_border_color", this["line"]),
+            ("active_tab_foreground", this["text"]), ("active_tab_background", this["hover"]),
+            ("inactive_tab_foreground", this["muted"]), ("inactive_tab_background", this["surface"]),
+        })
+            text.Append($"{key} {color}\n");
+        string[] colors = [black, this["danger"], green, this["warm"], this["accent"], purple, cyan, this["muted"]];
+        for (var i = 0; i < 16; i++)
+            text.Append($"color{i} {(i == 8 ? Mix(this["muted"], this["night"], 0.25) : i == 15 ? this["text"] : colors[i % 8])}\n");
+        return text.ToString();
+    }
 }
 
 /// <summary>Готовые темы из /usr/share/ams/themes и свои из ~/.config/ams/themes.</summary>
@@ -126,7 +148,7 @@ sealed class Themes(ShellConfig config, string system = "/usr/share/ams/themes")
 {
     public static Themes User { get; } = new(ShellConfig.User);
 
-    /// <summary>Файлы для niri и fuzzel. Они понимают только путь от домашней папки, XDG_CONFIG_HOME здесь не действует.</summary>
+    /// <summary>Файлы для niri, fuzzel и Kitty. Они понимают только путь от домашней папки, XDG_CONFIG_HOME здесь не действует.</summary>
     public static string Generated => Path.Combine(Places.Home, ".config/ams/colors");
 
     public string Folder => Path.Combine(Path.GetDirectoryName(config.Path)!, "themes");
@@ -200,19 +222,23 @@ sealed class Themes(ShellConfig config, string system = "/usr/share/ams/themes")
         File.Delete(FileOf(id));
     }
 
-    /// <summary>Цвета рамок niri и меню fuzzel. Пока тему не выбирали, файлов нет и действуют настройки самих программ.</summary>
+    /// <summary>Цвета рамок niri, меню fuzzel и терминала Kitty. Пока тему не выбирали, файлов нет и действуют настройки самих программ.</summary>
     public void Generate(string? folder = null)
     {
         folder ??= Generated;
         var (theme, problem) = Current();
+        var kitty = false;
         var chosen = problem == null && config.LoadTheme() != "";
-        foreach (var (name, text) in new[] { ("niri.kdl", theme.Niri()), ("fuzzel.ini", theme.Fuzzel()) })
+        foreach (var (name, text) in new[] { ("niri.kdl", theme.Niri()), ("fuzzel.ini", theme.Fuzzel()), ("kitty.conf", theme.Kitty()) })
         {
             var file = Path.Combine(folder, name);
             if (!chosen)
             {
                 if (File.Exists(file))
+                {
                     File.Delete(file);
+                    kitty |= name == "kitty.conf";
+                }
                 continue;
             }
             if (File.Exists(file) && File.ReadAllText(file) == text)
@@ -220,6 +246,10 @@ sealed class Themes(ShellConfig config, string system = "/usr/share/ams/themes")
             Directory.CreateDirectory(folder);
             File.WriteAllText(file + ".new", text);
             File.Move(file + ".new", file, overwrite: true);
+            kitty |= name == "kitty.conf";
         }
+        // niri и fuzzel замечают новый файл сами, а Kitty перечитывает настройки по сигналу.
+        if (kitty && folder == Generated)
+            Native.Signal("kitty", 10);
     }
 }

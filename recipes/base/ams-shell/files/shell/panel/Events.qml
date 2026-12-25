@@ -4,14 +4,17 @@ import Quickshell
 import Quickshell.Io
 import qs.common
 
-// События календаря и напоминания о них. Хранятся в ~/.config/ams/calendar.json:
+// События календаря и напоминания о них. Записывает их программа ams-calendar в ~/.config/ams/calendar.json:
 // [{ "id": 1, "date": "2026-12-31", "time": "15:30", "title": "Врач", "remind": 10, "reminded": false }]
 // time пустое у события на весь день, remind это минуты до начала, -1 без напоминания.
+// Панель этот файл только читает. О чём она уже напомнила, лежит рядом в reminders.json: { "1": "2026-12-31 15:30 10" }.
+// Событие перенесли, значит, отметка больше не подходит и напоминание придёт снова.
 Singleton {
     id: root
     property var list: []
-    // Пока файл не прочитан или в нём ошибка, писать в него нельзя: события бы пропали.
     property bool ready: false
+    property var marks: ({})
+    property bool marksReady: false
     property string error: ""
 
     // Событие без времени для напоминаний начинается в 9:00.
@@ -25,38 +28,13 @@ Singleton {
         return Qt.formatDate(day, "yyyy-MM-dd");
     }
 
+    function mark(event) {
+        return event.date + " " + event.time + " " + event.remind;
+    }
+
     function on(day) {
         const date = key(day);
         return list.filter(event => event.date === date).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : a.id - b.id);
-    }
-
-    // «9», «930», «9:30» и «09.30» это время. Пустая строка: весь день. Остальное: null.
-    function parseTime(text) {
-        if (!text.trim())
-            return "";
-        const parts = /^(\d{1,2})[:., -]?(\d{2})?$/.exec(text.trim());
-        if (!parts || parts[1] > 23 || (parts[2] ?? 0) > 59)
-            return null;
-        return parts[1].padStart(2, "0") + ":" + (parts[2] ?? "00");
-    }
-
-    function add(day, time, title, remind) {
-        const event = { id: Math.max(0, ...list.map(e => e.id)) + 1, date: key(day), time, title, remind, reminded: false };
-        // О том, что уже прошло, напоминать поздно.
-        event.reminded = start(event) < new Date();
-        save([...list, event]);
-        check();
-    }
-
-    function remove(id) {
-        save(list.filter(event => event.id !== id));
-    }
-
-    function save(events) {
-        if (!ready)
-            return;
-        list = events;
-        file.setText(JSON.stringify(events, null, 2) + "\n");
     }
 
     function load(text) {
@@ -73,21 +51,21 @@ Singleton {
         } catch (problem) {
             console.warn("calendar.json:", problem);
             ready = false;
-            error = "В файле ~/.config/ams/calendar.json ошибка, события не изменить";
+            error = "В файле ~/.config/ams/calendar.json ошибка";
         }
     }
 
     // Напоминает и о пропущенном, пока компьютер был выключен. По одному: следующее после ответа службы.
     function check() {
-        if (!ready || sender.running)
+        if (!ready || !marksReady || sender.running)
             return;
         // Часы панели объявляют новую минуту до полсекунды раньше срока, без этого напоминание ждало бы ещё минуту.
         const now = new Date(Math.max(Date.now(), Time.now.getTime()));
-        const due = list.find(event => event.remind >= 0 && !event.reminded && start(event) - event.remind * 60000 <= now);
+        const due = list.find(event => event.remind >= 0 && !event.reminded && marks[event.id] !== mark(event) && start(event) - event.remind * 60000 <= now);
         if (!due)
             return;
         const day = due.date === key(now) ? "Сегодня" : Time.locale.toString(start(due), "d MMMM");
-        sender.event = due.id;
+        sender.event = due;
         // Срочное уведомление висит, пока его не закроют.
         sender.command = ["busctl", "--user", "--", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
             "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "Календарь", "0", "", due.title,
@@ -97,12 +75,19 @@ Singleton {
 
     Process {
         id: sender
-        property int event
+        property var event
         // Не дошло, значит, повторим через минуту.
         onExited: code => {
             if (code !== 0)
                 return;
-            root.save(root.list.map(e => e.id === event ? Object.assign({}, e, { reminded: true }) : e));
+            // Отметки удалённых событий больше не нужны.
+            const marks = {};
+            for (const { id } of root.list)
+                if (root.marks[id])
+                    marks[id] = root.marks[id];
+            marks[event.id] = root.mark(event);
+            root.marks = marks;
+            marksFile.setText(JSON.stringify(marks, null, 2) + "\n");
             next.start();
         }
     }
@@ -124,7 +109,6 @@ Singleton {
         id: file
         path: Settings.folder + "/calendar.json"
         watchChanges: true
-        blockWrites: true
         printErrors: false
         onFileChanged: reload()
         onLoaded: root.load(text())
@@ -134,6 +118,26 @@ Singleton {
             else
                 root.error = "Не удалось прочитать ~/.config/ams/calendar.json";
         }
-        onSaveFailed: root.error = "Не удалось сохранить события"
+    }
+
+    // Испорченные отметки не важны: в худшем случае напоминание придёт ещё раз.
+    FileView {
+        id: marksFile
+        path: Settings.folder + "/reminders.json"
+        blockWrites: true
+        printErrors: false
+        function use(text) {
+            try {
+                const marks = JSON.parse(text);
+                root.marks = marks !== null && typeof marks === "object" ? marks : {};
+            } catch (problem) {
+                root.marks = {};
+            }
+            root.marksReady = true;
+            root.check();
+        }
+        onLoaded: if (!root.marksReady) use(text())
+        onLoadFailed: if (!root.marksReady) use("")
+        onSaveFailed: console.warn("reminders.json не записался")
     }
 }

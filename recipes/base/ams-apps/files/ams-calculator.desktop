@@ -3,5 +3,5 @@ Type=Application
 Name=Калькулятор
 Name[en]=Calculator
 Comment=Посчитать выражение
-Exec=/usr/bin/quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle calculator
+Exec=/usr/bin/ams-calculator
 Categories=Utility;Calculator;

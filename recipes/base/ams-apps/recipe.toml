@@ -1,10 +1,10 @@
 [package]
 name = "ams-apps"
-version = "2"
+version = "3"
 release = 1
-description = "Файловый менеджер и настройки AMS"
+description = "Файловый менеджер, настройки, календарь и калькулятор AMS"
 license = ["MIT"]
-depends = ["glibc", "bash", "dejavu-fonts", "fontconfig", "foot", "harfbuzz", "libglvnd", "libxkbcommon", "nano", "skiasharp", "tzdata", "wayland"]
+depends = ["glibc", "bash", "dejavu-fonts", "fontconfig", "harfbuzz", "kitty", "libglvnd", "libxkbcommon", "nano", "skiasharp", "tzdata", "wayland"]
 makedepends = ["cross-gcc", "dotnet"]
 
 # Avalonia и среда .NET, из которых собирается программа. Библиотек для Windows, macOS и X11 здесь нет.
@@ -102,12 +102,12 @@ install -Dm755 "$srcdir/out/ams-apps" "$pkgdir/usr/lib/$name/ams-apps"
 # Обёртка HarfBuzzSharp вызывает обычный HarfBuzz, только под своим именем.
 ln -s ../libharfbuzz.so.0 "$pkgdir/usr/lib/$name/libHarfBuzzSharp.so"
 install -d "$pkgdir/usr/bin"
-for program in files settings theme; do
+for program in files settings calendar calculator theme; do
     printf '#!/usr/bin/bash\nexec /usr/lib/%s/ams-apps %s "$@"\n' "$name" "$program" > "$pkgdir/usr/bin/ams-$program"
     chmod 755 "$pkgdir/usr/bin/ams-$program"
 done
 install -Dm644 -t "$pkgdir/usr/share/ams/themes" themes/*.json
-install -Dm644 -t "$pkgdir/usr/share/applications" ams-files.desktop ams-settings.desktop
+install -Dm644 -t "$pkgdir/usr/share/applications" ams-{files,settings,calendar,calculator}.desktop
 install -Dm644 -t "$pkgdir/usr/share/licenses/$name" licenses/NOTICE \
     "$NUGET_PACKAGES"/microsoft.netcore.app.runtime.nativeaot.linux-x64/*/THIRD-PARTY-NOTICES.TXT
 '''

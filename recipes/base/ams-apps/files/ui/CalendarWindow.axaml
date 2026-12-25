@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Ams" x:Class="Ams.CalendarWindow" Title="Календарь"
+        Width="820" Height="560" MinWidth="280" MinHeight="300" CanMinimize="False">
+  <Window.Styles>
+    <Style Selector="Button.day">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Button.day.picked">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Button.day.today">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+  </Window.Styles>
+  <Panel>
+    <ScrollViewer x:Name="Scroll">
+      <Grid x:Name="Page" Margin="12">
+        <Grid x:Name="MonthPart" RowDefinitions="Auto,Auto,*" Focusable="True" FocusAdorner="{x:Null}" Background="Transparent">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="2,0,2,8">
+            <TextBlock x:Name="MonthTitle" Classes="title" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Content="Сегодня" Padding="10,6" Margin="0,0,4,0" Click="OnToday" />
+            <Button Grid.Column="2" Classes="flat" ToolTip.Tip="Прошлый месяц (PgUp)" Click="OnPrevious"><local:Icon Kind="back" /></Button>
+            <Button Grid.Column="3" Classes="flat" ToolTip.Tip="Следующий месяц (PgDn)" Click="OnNext"><local:Icon Kind="forward" /></Button>
+          </Grid>
+          <UniformGrid x:Name="Weekdays" Grid.Row="1" Columns="7" />
+          <UniformGrid x:Name="Days" Grid.Row="2" Columns="7" Rows="6" MinHeight="240" />
+        </Grid>
+        <Border x:Name="DayPart" Background="{StaticResource Surface}" CornerRadius="12" Padding="16">
+          <Grid x:Name="DayRows" RowDefinitions="Auto,*,Auto">
+            <TextBlock x:Name="DayTitle" Classes="title" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <Panel Grid.Row="1" MinHeight="60">
+              <ListBox x:Name="List" SelectionChanged="OnSelection">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:CalendarRow">
+                    <Grid ColumnDefinitions="52,*,Auto" MinHeight="24">
+                      <TextBlock Classes="muted" Text="{Binding Time}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <local:Icon Grid.Column="2" Kind="bell" IsVisible="{Binding Remind}" Width="16" Height="16" Stroke="{StaticResource Muted}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock x:Name="Empty" Classes="muted" Text="В этот день событий нет" VerticalAlignment="Center" HorizontalAlignment="Center" />
+            </Panel>
+            <StackPanel x:Name="Form" Grid.Row="2" Spacing="8" Margin="0,12,0,0">
+              <TextBlock x:Name="FormTitle" Classes="muted" />
+              <TextBlock x:Name="Problem" Foreground="{StaticResource Danger}" TextWrapping="Wrap" IsVisible="False" />
+              <Grid ColumnDefinitions="72,8,*">
+                <TextBox x:Name="TimeBox" PlaceholderText="Время" MaxLength="5" />
+                <TextBox x:Name="TitleBox" Grid.Column="2" PlaceholderText="Название" MaxLength="200" />
+              </Grid>
+              <ComboBox x:Name="RemindBox" HorizontalAlignment="Stretch" />
+              <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button x:Name="SaveButton" Classes="main" Click="OnSave" />
+                <Button x:Name="DeleteButton" Content="Удалить" Click="OnDelete" />
+                <Button x:Name="CancelButton" Content="Отмена" Click="OnCancel" />
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </ScrollViewer>
+    <local:Overlay x:Name="Overlay" />
+  </Panel>
+</Window>

@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Ams" x:Class="Ams.CalculatorWindow" Title="Калькулятор"
+        Width="300" Height="480" MinWidth="260" MinHeight="400" CanMinimize="False">
+  <Window.Styles>
+    <!-- Фокус остаётся у всего окна: иначе Enter нажимал бы последнюю кнопку, а не считал. -->
+    <Style Selector="Button">
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="Button.key">
+      <Setter Property="Background" Value="{StaticResource Line}" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Margin" Value="3" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="Button.digit">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="Button.key.main">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+    </Style>
+  </Window.Styles>
+  <Grid x:Name="Page" RowDefinitions="Auto,Auto,Auto,*" Margin="9" Focusable="True" FocusAdorner="{x:Null}" Background="Transparent">
+    <Grid ColumnDefinitions="*,Auto" Margin="3,0">
+      <TextBlock x:Name="Above" Classes="muted" VerticalAlignment="Center" TextAlignment="Right" TextTrimming="PrefixCharacterEllipsis" Margin="0,0,8,0" />
+      <Button x:Name="HistoryButton" Grid.Column="1" Classes="flat" ToolTip.Tip="Прошлые вычисления (Ctrl+H)" Click="OnHistory"><local:Icon Kind="history" /></Button>
+    </Grid>
+    <!-- Длинное выражение сначала мельчает, потом теряет начало. -->
+    <TextBlock x:Name="Shown" Grid.Row="1" Height="46" Margin="3,0" TextAlignment="Right" TextTrimming="PrefixCharacterEllipsis" />
+    <TextBlock x:Name="Below" Grid.Row="2" Height="20" Margin="3,0,3,8" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+    <Grid x:Name="Keys" Grid.Row="3" ColumnDefinitions="*,*,*,*" RowDefinitions="*,*,*,*,*,*" />
+    <ListBox x:Name="HistoryList" Grid.Row="3" IsVisible="False">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="local:CalculatorEntry">
+          <StackPanel Margin="3">
+            <TextBlock Classes="muted" Text="{Binding Expression}" TextAlignment="Right" TextTrimming="PrefixCharacterEllipsis" />
+            <TextBlock Text="{Binding Answer}" FontSize="18" TextAlignment="Right" TextTrimming="PrefixCharacterEllipsis" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="HistoryEmpty" Grid.Row="3" Classes="muted" IsVisible="False" Text="Здесь появятся прошлые вычисления" TextWrapping="Wrap"
+               TextAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16" />
+  </Grid>
+</Window>

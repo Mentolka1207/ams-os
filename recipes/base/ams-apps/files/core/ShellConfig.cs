@@ -59,7 +59,7 @@ sealed class ShellConfig(string path)
     }
 
     /// <summary>Файл заменяется целиком: половину записи никто не прочтёт.</summary>
-    public static void Write(string path, JsonObject content)
+    public static void Write(string path, JsonNode content)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         // Если настройки лежат по ссылке, меняется сам файл, а ссылка остаётся.

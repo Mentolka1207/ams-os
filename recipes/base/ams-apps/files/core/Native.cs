@@ -31,6 +31,28 @@ static partial class Native
     [LibraryImport(C)]
     public static partial uint geteuid();
 
+    [LibraryImport(C)]
+    private static partial int kill(int process, int signal);
+
+    /// <summary>Сигнал своим процессам с таким именем. Кто его ещё не ждёт, того сигнал завершил бы: такие пропускаем.</summary>
+    public static void Signal(string name, int signal)
+    {
+        foreach (var folder in Directory.GetDirectories("/proc"))
+        {
+            if (!int.TryParse(System.IO.Path.GetFileName(folder), out var process))
+                continue;
+            try
+            {
+                var status = File.ReadAllLines(folder + "/status").Select(line => line.Split(':', 2)).ToDictionary(pair => pair[0], pair => pair[1].Trim());
+                var waited = Convert.ToUInt64(status["SigCgt"], 16) | Convert.ToUInt64(status["SigBlk"], 16);
+                if (status["Name"] == name && status["Uid"].StartsWith(geteuid() + "\t") && (waited >> signal - 1 & 1) == 1)
+                    kill(process, signal);
+            }
+            // Процесс уже закончился.
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or KeyNotFoundException or IndexOutOfRangeException) { }
+        }
+    }
+
     /// <summary>0 или номер ошибки. Без replace существующий файл не затирается.</summary>
     public static int Rename(string from, string to, bool replace = false) =>
         renameat2(CurrentFolder, from, CurrentFolder, to, replace ? 0u : NoReplace) == 0 ? 0 : Marshal.GetLastPInvokeError();

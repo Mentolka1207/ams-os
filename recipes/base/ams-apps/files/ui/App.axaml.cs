@@ -75,7 +75,7 @@ sealed class App : Application
             return;
         shown = theme;
         void Set(string name, string color) => ((SolidColorBrush)Resources[name]!).Color = Color.Parse(color);
-        foreach (var key in new[] { "night", "surface", "raised", "hover", "line", "text", "muted", "accent", "danger" })
+        foreach (var key in new[] { "night", "surface", "raised", "hover", "line", "text", "muted", "accent", "warm", "danger" })
             Set(char.ToUpperInvariant(key[0]) + key[1..], theme[key]);
         // На этих кнопках текст цвета фона, поэтому под мышью они от фона только удаляются.
         var away = theme.Light ? "#000000" : "#ffffff";
@@ -101,7 +101,7 @@ static class Program
 {
     static string program = "", argument = "";
 
-    /// <summary>Одна программа на оба окна: ams-apps files [папка] и ams-apps settings.</summary>
+    /// <summary>Одна программа на все окна: ams-apps files [папка], settings, calendar [день] и calculator.</summary>
     [STAThread]
     static int Main(string[] args)
     {
@@ -109,9 +109,9 @@ static class Program
         argument = args.Skip(1).FirstOrDefault() ?? "";
         if (program == "theme")
             return ChooseTheme(argument);
-        if (program is not ("files" or "settings"))
+        if (program is not ("files" or "settings" or "calendar" or "calculator"))
         {
-            Console.Error.WriteLine("Использование: ams-files [папка], ams-settings или ams-theme [тема]");
+            Console.Error.WriteLine("Использование: ams-files [папка], ams-settings, ams-calendar [2026-12-31], ams-calculator или ams-theme [тема]");
             return 2;
         }
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
@@ -165,5 +165,11 @@ static class Program
         }
     }
 
-    public static Window Create() => program == "settings" ? new SettingsWindow() : new FilesWindow(argument);
+    public static Window Create() => program switch
+    {
+        "settings" => new SettingsWindow(),
+        "calendar" => new CalendarWindow(argument),
+        "calculator" => new CalculatorWindow(),
+        _ => new FilesWindow(argument),
+    };
 }

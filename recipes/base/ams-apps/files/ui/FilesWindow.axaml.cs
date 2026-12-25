@@ -287,7 +287,7 @@ sealed partial class FilesWindow : Window
         else if (await Task.Run(() => IsText(entry.Path)) is var text && text == null)
             await Overlay.Tell("Файл не открыть", $"«{entry.Name}»: нет прав на чтение.");
         else if (text == true)
-            await Start("foot", "nano", "--", entry.Path);
+            await Start("kitty", "nano", "--", entry.Path);
         else
             await Overlay.Tell("Файл не открыть", $"Для «{entry.Name}» в AMS пока нет программы.");
     }
@@ -597,7 +597,7 @@ sealed partial class FilesWindow : Window
             else
             {
                 Add("Новая папка…", NewFolder, true, "Ctrl+Shift+N");
-                Add("Открыть терминал здесь", async () => await Start("foot"));
+                Add("Открыть терминал здесь", async () => await Start("kitty"));
             }
         }
         menu.Open(List);
