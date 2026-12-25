@@ -1,0 +1,24 @@
+[package]
+name = "libxi"
+version = "1.8.4"
+release = 1
+description = "Мыши, клавиатуры и сенсорные экраны в X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxi"
+license = ["MIT"]
+depends = ["glibc", "libx11", "libxext", "libxfixes"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxi/libxi_1.8.4.orig.tar.xz"
+sha256 = "ddd6057b89a91903bc2f884d55c8467440906945e482c36547260dff28661afc"
+
+[build]
+script = '''
+cd "libXi-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --disable-docs --disable-specs --disable-malloc0returnsnull
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

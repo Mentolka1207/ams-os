@@ -1,0 +1,23 @@
+[package]
+name = "libepoxy"
+version = "1.5.10"
+release = 1
+description = "Поиск функций OpenGL для Xwayland"
+url = "https://github.com/anholt/libepoxy"
+license = ["MIT"]
+depends = ["glibc", "libglvnd", "libx11"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libe/libepoxy/libepoxy_1.5.10.orig.tar.gz"
+sha256 = "a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15"
+
+[build]
+script = '''
+cd "libepoxy-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D egl=yes -D glx=yes -D x11=true -D tests=false -D docs=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

@@ -1,0 +1,23 @@
+[package]
+name = "libxfixes"
+version = "6.0.0"
+release = 1
+description = "Дополнение XFIXES для X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxfixes"
+license = ["MIT"]
+depends = ["glibc", "libx11"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxfixes/libxfixes_6.0.0.orig.tar.gz"
+sha256 = "82045da5625350838390c9440598b90d69c882c324ca92f73af9f0e992cb57c7"
+
+[build]
+script = '''
+cd "libXfixes-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

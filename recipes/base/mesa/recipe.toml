@@ -1,11 +1,11 @@
 [package]
 name = "mesa"
 version = "26.2.4"
-release = 1
+release = 2
 description = "OpenGL для Intel, AMD, VMware и виртуальных машин"
 url = "https://mesa3d.org/"
 license = ["MIT"]
-depends = ["glibc", "gcc-libs", "expat", "libdrm", "libelf", "libglvnd", "systemd", "wayland", "zlib", "zstd"]
+depends = ["glibc", "gcc-libs", "expat", "libdrm", "libelf", "libglvnd", "libx11", "libxcb", "libxext", "libxfixes", "libxshmfence", "libxxf86vm", "systemd", "wayland", "zlib", "zstd"]
 makedepends = ["cross-gcc", "wayland-scanner", "mesa-clc", "wayland-protocols"]
 
 [[source]]
@@ -26,7 +26,7 @@ export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
 unset PKG_CONFIG_SYSROOT_DIR
 python3 "$srcdir/meson-1.9.1/meson.py" setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
     --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
-    -D platforms=wayland -D glx=disabled -D egl=enabled -D gbm=enabled \
+    -D platforms=wayland,x11 -D glx=dri -D xlib-lease=disabled -D egl=enabled -D gbm=enabled \
     -D glvnd=enabled -D opengl=true -D gles1=disabled -D gles2=enabled \
     -D gallium-drivers=iris,crocus,radeonsi,nouveau,svga,virgl,softpipe -D vulkan-drivers=[] \
     -D mesa-clc=system -D precomp-compiler=system -D llvm=disabled -D amd-use-llvm=false \

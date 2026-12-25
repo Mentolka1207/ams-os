@@ -1,0 +1,24 @@
+[package]
+name = "libxfont2"
+version = "2.0.10"
+release = 1
+description = "Старые шрифты X11 внутри сервера"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxfont"
+license = ["X11"]
+depends = ["glibc", "freetype", "libfontenc", "zlib"]
+makedepends = ["cross-gcc", "xorgproto", "xtrans"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxfont/libxfont_2.0.10.orig.tar.gz"
+sha256 = "f43ccbc4c65f24ee1d5130cf96e0f2146f34c41461d461625804df995809f5e5"
+
+[build]
+script = '''
+cd "libXfont2-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --disable-devel-docs --without-bzip2
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

@@ -1,0 +1,24 @@
+[package]
+name = "libxxf86vm"
+version = "1.1.4"
+release = 1
+description = "Режимы экрана для GLX"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxxf86vm"
+license = ["MIT"]
+depends = ["glibc", "libx11", "libxext"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxxf86vm/libxxf86vm_1.1.4.orig.tar.gz"
+sha256 = "5108553c378a25688dcb57dca383664c36e293d60b1505815f67980ba9318a99"
+
+[build]
+script = '''
+cd "libXxf86vm-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --disable-malloc0returnsnull
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

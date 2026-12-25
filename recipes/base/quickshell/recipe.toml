@@ -1,7 +1,7 @@
 [package]
 name = "quickshell"
 version = "0.3.2"
-release = 1
+release = 2
 description = "Среда для оболочки рабочего стола на QML"
 url = "https://quickshell.org/"
 license = ["LGPL-3.0-only"]

@@ -1,0 +1,15 @@
+[package]
+name = "test-x11"
+version = "1"
+release = 1
+description = "Окно X11 с OpenGL для ci/vm.sh, в систему не попадает"
+license = ["MIT"]
+bootstrap = true
+makedepends = ["cross-gcc", "glibc", "libglvnd", "libx11"]
+
+[build]
+script = '''
+install -d "$pkgdir/tools/share/$name"
+$TARGET-gcc $CFLAGS -std=gnu23 -Wall -Wextra -Werror -o "$pkgdir/tools/share/$name/test-x11" \
+    "$filesdir/test-x11.c" -lGL -lX11
+'''

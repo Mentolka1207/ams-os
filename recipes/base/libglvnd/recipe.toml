@@ -1,11 +1,11 @@
 [package]
 name = "libglvnd"
 version = "1.7.0"
-release = 1
+release = 2
 description = "Выбор между OpenGL от Mesa и от NVIDIA"
 url = "https://gitlab.freedesktop.org/glvnd/libglvnd"
 license = ["MIT"]
-depends = ["glibc"]
+depends = ["glibc", "libx11", "libxext"]
 makedepends = ["cross-gcc"]
 
 [[source]]
@@ -17,7 +17,7 @@ script = '''
 cd "$name-$version"
 meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
     --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
-    -D x11=disabled -D glx=disabled
+    -D x11=enabled -D glx=enabled
 ninja -C build -j$JOBS
 DESTDIR="$pkgdir" ninja -C build install
 '''

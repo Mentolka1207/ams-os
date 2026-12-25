@@ -89,10 +89,11 @@ impl Source {
     }
 
     /// Имя файла в `/build/sources`. Из git получается `<репозиторий>-<тег>.tar`.
+    /// Если у разных источников имя одно, своё пишется в адресе после `#`: на сервер эта часть не уходит.
     pub fn file_name(&self) -> String {
         let last = self.url().rsplit('/').next().unwrap_or_default();
         match self {
-            Self::Archive(_) => last.to_owned(),
+            Self::Archive(_) => last.rsplit('#').next().unwrap_or_default().to_owned(),
             Self::Git(g) => format!("{last}-{}.tar", g.tag),
         }
     }
@@ -251,6 +252,9 @@ script = "make"
         assert_eq!(r.package.arch, PackageArch::Native);
         assert_eq!(r.sources[0].file_name(), "zlib-1.3.2.tar.gz");
         assert_eq!(dep_name(&r.package.depends[0]), "glibc");
+        let named = GOOD.replace("zlib-1.3.2.tar.gz", "v1.3.2.zip#zlib-v1.3.2.zip");
+        let named = Recipe::parse(&named).unwrap();
+        assert_eq!(named.sources[0].file_name(), "zlib-v1.3.2.zip");
     }
 
     #[test]

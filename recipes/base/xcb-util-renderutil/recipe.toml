@@ -1,0 +1,23 @@
+[package]
+name = "xcb-util-renderutil"
+version = "0.3.10"
+release = 1
+description = "Сглаженное рисование для libxcb"
+url = "https://xcb.freedesktop.org/"
+license = ["X11"]
+depends = ["glibc", "libxcb"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/x/xcb-util-renderutil/xcb-util-renderutil_0.3.10.orig.tar.xz"
+sha256 = "3e15d4f0e22d8ddbfbb9f5d77db43eacd7a304029bf25a6166cc63caa96d04ba"
+
+[build]
+script = '''
+cd "xcb-util-renderutil-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

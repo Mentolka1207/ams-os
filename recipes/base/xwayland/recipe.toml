@@ -1,0 +1,35 @@
+[package]
+name = "xwayland"
+version = "26.1.0"
+release = 1
+description = "Сервер X11, который рисует окна через Wayland"
+url = "https://wayland.freedesktop.org/docs/html/ch05.html"
+license = ["MIT"]
+depends = ["glibc", "libdrm", "libepoxy", "libx11", "libxau", "libxcvt", "libxfont2", "libxkbfile", "libxshmfence", "mesa", "openssl", "pixman", "wayland", "xkbcomp", "xkeyboard-config"]
+makedepends = ["cross-gcc", "libxext", "wayland-protocols", "wayland-scanner", "xtrans"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/x/xwayland/xwayland_26.1.0.orig.tar.xz"
+sha256 = "3ae08c201dd7fcdb6bb4f34a9dda502431b3b4159fa5f7ddc5dd78af43445850"
+
+[build]
+script = '''
+cd "$name-$version"
+# Генератор кода Wayland работает на хосте и лежит в /tools, см. recipes/toolchain/wayland-scanner.
+export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
+# Для библиотек AMS meson берёт /sysroot из cross.ini, а к /tools его дописывать нельзя.
+unset PKG_CONFIG_SYSROOT_DIR
+# Шрифты только встроенные: нынешние программы рисуют текст сами, а без шрифта fixed сервер не запустится.
+# Готовые раскладки сервер кладёт в /tmp, если каталога xkb_output_dir нет.
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
+    -D glamor=true -D glx=true -D dri3=true -D drm=true -D mitshm=true -D sha1=libcrypto \
+    -D default_font_path=built-ins -D xkb_dir=/usr/share/X11/xkb -D xkb_bin_dir=/usr/bin -D xkb_output_dir=/var/lib/xkb \
+    -D xvfb=false -D xwayland_ei=false -D libdecor=false -D xselinux=false -D systemd_notify=false \
+    -D xdmcp=false -D xdm-auth-1=false -D ipv6=false -D listen_tcp=false -D libunwind=false \
+    -D docs=false -D devel-docs=false -D docs-pdf=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Отдельное окно с сервером X11 в меню не нужно: программы открываются прямо на рабочем столе.
+rm -rf "$pkgdir/usr/share/applications" "$pkgdir/usr/lib/xorg"
+'''

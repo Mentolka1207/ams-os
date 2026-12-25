@@ -1,0 +1,24 @@
+[package]
+name = "libxrender"
+version = "0.9.13"
+release = 1
+description = "Сглаженное рисование в X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxrender"
+license = ["MIT"]
+depends = ["glibc", "libx11"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxrender/libxrender_0.9.13.orig.tar.gz"
+sha256 = "bf264b683d1e49ff9a6bc03af13baa430a556d943731a2b1ac2439dae4fea205"
+
+[build]
+script = '''
+cd "libXrender-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --disable-malloc0returnsnull
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

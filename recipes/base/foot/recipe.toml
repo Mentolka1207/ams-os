@@ -1,7 +1,7 @@
 [package]
 name = "foot"
 version = "1.25.0"
-release = 1
+release = 2
 description = "Терминал для Wayland"
 url = "https://codeberg.org/dnkl/foot"
 license = ["MIT"]

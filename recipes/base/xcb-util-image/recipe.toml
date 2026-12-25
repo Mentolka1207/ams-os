@@ -1,0 +1,23 @@
+[package]
+name = "xcb-util-image"
+version = "0.4.0"
+release = 1
+description = "Картинки для libxcb"
+url = "https://xcb.freedesktop.org/"
+license = ["X11"]
+depends = ["glibc", "libxcb", "xcb-util"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/x/xcb-util-image/xcb-util-image_0.4.0.orig.tar.bz2"
+sha256 = "2db96a37d78831d643538dd1b595d7d712e04bdccf8896a5e18ce0f398ea2ffc"
+
+[build]
+script = '''
+cd "xcb-util-image-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

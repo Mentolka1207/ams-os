@@ -1,0 +1,23 @@
+[package]
+name = "libxcursor"
+version = "1.2.3"
+release = 1
+description = "Указатели мыши в X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxcursor"
+license = ["MIT"]
+depends = ["glibc", "libx11", "libxfixes", "libxrender"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcursor/libxcursor_1.2.3.orig.tar.gz"
+sha256 = "74e72da27e61cc2cfd2e267c14f500ea47775850048ee0b00362a55c9b60ee9b"
+
+[build]
+script = '''
+cd "libXcursor-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

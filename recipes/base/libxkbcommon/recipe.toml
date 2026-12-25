@@ -1,11 +1,11 @@
 [package]
 name = "libxkbcommon"
 version = "1.13.1"
-release = 1
+release = 2
 description = "Обработка раскладок клавиатуры"
 url = "https://xkbcommon.org/"
 license = ["MIT"]
-depends = ["glibc", "xkeyboard-config"]
+depends = ["glibc", "libxcb", "xkeyboard-config"]
 makedepends = ["cross-gcc"]
 
 [[source]]
@@ -17,7 +17,7 @@ script = '''
 cd xkbcommon-libxkbcommon-*
 meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
     --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
-    -D enable-x11=false -D enable-wayland=false -D enable-xkbregistry=false \
+    -D enable-x11=true -D enable-wayland=false -D enable-xkbregistry=false \
     -D enable-docs=false -D enable-bash-completion=false -D xkb-config-root=/usr/share/X11/xkb
 ninja -C build -j$JOBS
 DESTDIR="$pkgdir" ninja -C build install

@@ -1,0 +1,20 @@
+[package]
+name = "slang"
+version = "2026.14.1"
+release = 1
+description = "Компилятор шейдеров для сборки Kitty"
+url = "https://shader-slang.org/"
+license = ["Apache-2.0 WITH LLVM-exception"]
+bootstrap = true
+
+[[source]]
+url = "https://github.com/shader-slang/slang/releases/download/v2026.14.1/slang-2026.14.1-linux-x86_64-glibc-2.28.tar.gz"
+sha256 = "07cf4274f5f1f976d75554cc5c1cc4bd993a9a92442a7726fa701aa457183a26"
+
+[build]
+script = '''
+# Готовый выпуск разработчиков: в систему попадают только шейдеры, которые он перевёл.
+install -d "$pkgdir"/tools/{bin,lib/slang}
+cp -r bin lib "$pkgdir/tools/lib/slang/"
+ln -s ../lib/slang/bin/slangc "$pkgdir/tools/bin/slangc"
+'''

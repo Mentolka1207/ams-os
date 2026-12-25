@@ -1,0 +1,21 @@
+[package]
+name = "go"
+version = "1.26.12"
+release = 1
+description = "Компилятор Go для сборки Kitty"
+url = "https://go.dev/"
+license = ["BSD-3-Clause"]
+bootstrap = true
+
+[[source]]
+url = "https://go.dev/dl/go1.26.12.linux-amd64.tar.gz"
+sha256 = "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
+
+[build]
+script = '''
+# Готовые файлы проекта Go, как и у rust.
+install -d "$pkgdir"/tools/{bin,lib}
+rm -rf go/{api,doc,test}
+cp -r go "$pkgdir/tools/lib/go"
+ln -s ../lib/go/bin/go "$pkgdir/tools/bin/go"
+'''

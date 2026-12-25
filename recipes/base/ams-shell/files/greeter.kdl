@@ -19,6 +19,11 @@ cursor {
     hide-after-inactive-ms 3000
 }
 
+// До входа программы X11 не нужны.
+xwayland-satellite {
+    off
+}
+
 hotkey-overlay {
     skip-at-startup
 }

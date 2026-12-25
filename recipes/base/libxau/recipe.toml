@@ -1,0 +1,23 @@
+[package]
+name = "libxau"
+version = "1.0.11"
+release = 1
+description = "Файл доступа к серверу X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libxau"
+license = ["X11"]
+depends = ["glibc", "xorgproto"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxau/libxau_1.0.11.orig.tar.gz"
+sha256 = "3a321aaceb803577a4776a5efe78836eb095a9e44bbc7a465d29463e1a14f189"
+
+[build]
+script = '''
+cd "libXau-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

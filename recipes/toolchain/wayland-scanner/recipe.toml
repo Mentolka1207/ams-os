@@ -1,6 +1,6 @@
 [package]
 name = "wayland-scanner"
-version = "1.24.0"
+version = "1.26.0"
 release = 1
 description = "Генератор кода протоколов Wayland для сборки"
 url = "https://gitlab.freedesktop.org/wayland/wayland"
@@ -8,8 +8,8 @@ license = ["MIT"]
 bootstrap = true
 
 [[source]]
-url = "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/wayland_1.24.0.orig.tar.gz"
-sha256 = "c6d416e207d4d80d2577c316ce1554062b37f6e8776f81f25fb4f5a3515590f7"
+url = "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/wayland_1.26.0.orig.tar.xz"
+sha256 = "64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3"
 
 [build]
 script = '''

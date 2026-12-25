@@ -1,0 +1,23 @@
+[package]
+name = "xcb-util-cursor"
+version = "0.1.6"
+release = 1
+description = "Указатели мыши для libxcb"
+url = "https://xcb.freedesktop.org/"
+license = ["X11"]
+depends = ["glibc", "libxcb", "xcb-util-image", "xcb-util-renderutil"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/universe/x/xcb-util-cursor/xcb-util-cursor_0.1.6.orig.tar.gz"
+sha256 = "eae38b2dfc5c529a886e507ef576b12d2a20aa1f149608e4853af760f31be60b"
+
+[build]
+script = '''
+cd "xcb-util-cursor-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

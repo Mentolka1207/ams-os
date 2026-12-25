@@ -1,0 +1,24 @@
+[package]
+name = "libx11"
+version = "1.8.14"
+release = 1
+description = "Основная библиотека X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libx11"
+license = ["X11"]
+depends = ["glibc", "libxcb"]
+makedepends = ["cross-gcc", "xtrans"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11_1.8.14.orig.tar.gz"
+sha256 = "ebb8a58549ddde50aa2e742b3b256557f451053d173be8dbfc2e8ac078eee1d6"
+
+[build]
+script = '''
+cd "libX11-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --disable-specs --disable-malloc0returnsnull --with-keysymdefdir=/sysroot/usr/include/X11
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

@@ -1,0 +1,24 @@
+[package]
+name = "libfontenc"
+version = "1.1.10"
+release = 1
+description = "Кодировки старых шрифтов X11"
+url = "https://gitlab.freedesktop.org/xorg/lib/libfontenc"
+license = ["MIT"]
+depends = ["glibc", "zlib"]
+makedepends = ["cross-gcc", "xorgproto"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libf/libfontenc/libfontenc_1.1.10.orig.tar.gz"
+sha256 = "39ef163e175406a04858a144be1082d5eb9e060345490657f9e393b55be5dfff"
+
+[build]
+script = '''
+cd "libfontenc-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --with-fontrootdir=/usr/share/fonts/X11
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''

@@ -1,0 +1,24 @@
+[package]
+name = "libxcb"
+version = "1.17.0"
+release = 1
+description = "Протокол X11 для программ на C"
+url = "https://xcb.freedesktop.org/"
+license = ["X11"]
+depends = ["glibc", "libxau", "libxdmcp"]
+makedepends = ["cross-gcc", "xcb-proto"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb_1.17.0.orig.tar.gz"
+sha256 = "2c69287424c9e2128cb47ffe92171e10417041ec2963bceafb65cb3fcf8f0b85"
+
+[build]
+script = '''
+cd "libxcb-$version"
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --host=$TARGET --build=$HOST \
+    --disable-static --disable-silent-rules \
+    --disable-devel-docs --without-doxygen
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm "$pkgdir"/usr/lib/*.la
+'''
