@@ -1,6 +1,6 @@
 [package]
 name = "ams-release"
-version = "0.13"
+version = "0.14"
 release = 1
 description = "Название и версия системы AMS"
 license = ["MIT"]

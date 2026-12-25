@@ -7,7 +7,7 @@
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
 #                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки),
 #                   theme (темы), panel (пространства, история уведомлений, трей),
-#                   screens (два экрана) или vmware
+#                   screens (два экрана), x11 (программы X11), kitty (терминал) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -23,7 +23,7 @@ if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
     echo "Машин сразу: $most"
     mkdir -p out/logs
     trap 'trap - INT TERM; kill 0' INT TERM
-    parts=(desktop devices panel apps power boot theme screens vmware)
+    parts=(desktop devices panel apps power boot theme screens x11 kitty vmware)
     for part in "${parts[@]}"; do
         rm -f "out/logs/part-$part.ok"
         while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n || true; done
@@ -81,7 +81,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=$2
-case $part in boot | desktop | power | devices | apps | theme | panel | screens | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in boot | desktop | power | devices | apps | theme | panel | screens | x11 | kitty | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -311,124 +311,167 @@ ask shot flyout-calendar-next
 ask keys esc
 wait_for no_layer tester ams-flyout && wait_for shell "$(month 0)" && ok "календарь вернулся к текущему месяцу" || bad "календарь: $(shell_state)"
 
-# События: ошибка во времени, добавление с клавиатуры, напоминание, удаление щелчком.
-events=/home/tester/.config/ams/calendar.json
-notified() { wait_for layer tester ams-notifications && grep -q '"reminded": *true' $events && ! grep -q '"reminded": *false' $events; }
+# Программа «Календарь»: из окна под часами, ошибка во времени, добавление с клавиатуры, напоминание, изменение, удаление.
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+folder=/home/tester/.config/ams
+events=$folder/calendar.json
+# Отметка о напоминании лежит отдельно, файл событий панель не трогает.
+notified() { layer tester ams-notifications && grep -q '"1":' $folder/reminders.json && grep -q '"reminded": *false' $events; }
 dismiss() { sleep 1; click -28 64; wait_for no_layer tester ams-notifications || bad "напоминание не закрылось"; }
-# event <дата> <время>: файл с одним событием, о котором ещё не напоминали
-event() { echo "[{ \"id\": 1, \"date\": \"$1\", \"time\": \"$2\", \"title\": \"Поезд\", \"remind\": 0, \"reminded\": false }]" > $events; }
+# event <дата> <время>: файл с одним событием, о котором ещё не напоминали. Таким его писала AMS 0.12.
+event() { echo "[{ \"id\": 1, \"date\": \"$1\", \"time\": \"$2\", \"title\": \"Поезд\", \"remind\": 0, \"reminded\": false }]" > $events; chown tester: $events; }
 click $((screen_width / 2)) 18
 wait_for layer tester ams-flyout
 sleep 1
+ask keys ret
+wait_for opened ams-calendar && wait_for no_layer tester ams-flyout && ok "месяц под часами открывает календарь" || bad "календарь: $(as_tester niri msg windows)"
+sleep 1.5
+ask shot calendar-empty
 at=$(date -d '+5 minutes' +%H:%M)
-ask keys tab
+ask keys ret
 ask type 99
 ask keys tab
 ask type doctor
 ask keys ret
 sleep 1
-ask shot flyout-event-error
+ask shot calendar-error
 [ ! -s $events ] && ok "неверное время не принято" || bad "неверное время: $(cat $events)"
-for key in tab backspace backspace; do ask keys $key; done
+ask keys ctrl+a
 ask type "${at/:/}"
 ask keys ret
-wait_for shell "\"events\":\\[\"$at doctor\"\\]" && grep -q '"title": "doctor"' $events && ok "событие добавлено и сохранено" || bad "событие: $(shell_state) $(cat $events)"
-wait_for notified && ok "напоминание за 10 минут" || bad "напоминание: $(cat $events)"
+wait_for shell "\"events\":\\[\"$at doctor\"\\]" && grep -q '"title": "doctor"' $events && ok "событие добавлено, панель его видит" || bad "событие: $(shell_state) $(cat $events)"
+wait_for notified && ok "напоминание за 10 минут" || bad "напоминание: $(cat $events $folder/reminders.json)"
 sleep 1
-ask shot flyout-events
-weeks=$((((10#$(date -d "$(date +%Y-%m-01)" +%u) - 1 + $(date -d "$(date +%Y-%m-01) +1 month -1 day" +%d)) + 6) / 7))
-click $((screen_width / 2 + 139)) $((176 + 34 * weeks))
-wait_for shell '"events":\[\]' && ! grep -q doctor $events && ok "событие удаляется" || bad "удаление: $(cat $events)"
-ask keys esc
-wait_for no_layer tester ams-flyout
+ask shot calendar-event
 dismiss
+# Из поля времени назад в список событий, там стрелка выбирает событие.
+ask keys shift+tab
+ask keys down
+sleep 1
+ask shot calendar-edit
+for key in tab tab ctrl+a; do ask keys $key; done
+ask type dentist
+ask keys ret
+wait_for grep -q '"title": "dentist"' $events && ! grep -q doctor $events && ok "событие изменено" || bad "изменение: $(cat $events)"
+sleep 1
+no_layer tester ams-notifications && ok "о новом названии второй раз не напоминает" || bad "лишнее напоминание"
+as_tester niri msg action close-window
+wait_for closed ams-calendar || bad "календарь не закрылся"
 due=$(date -d '+1 minute' '+%F %H:%M')
 event $due
 sleep 2
 no_layer tester ams-notifications && ok "раньше времени напоминания нет" || bad "напоминание раньше времени"
-{ wait_for layer tester ams-notifications || notified; } && notified && late=$(($(date +%s) - $(date -d "$due" +%s))) && [ $late -ge -1 ] && [ $late -lt 10 ] && ok "напоминание вовремя" || bad "напоминание в $(date +%T): $(cat $events)"
+{ wait_for notified || wait_for notified; } && late=$(($(date +%s) - $(date -d "$due" +%s))) && [ $late -ge -1 ] && [ $late -lt 10 ] && ok "напоминание вовремя, календарь закрыт" || bad "напоминание в $(date +%T): $(cat $events $folder/reminders.json)"
 ask shot reminder
 dismiss
+as_tester systemctl --user restart ams-shell
+wait_for layer tester ams-panel
+sleep 3
+no_layer tester ams-notifications && ok "после перезапуска панель не повторяет напоминание" || bad "повторное напоминание: $(cat $folder/reminders.json)"
 as_tester systemctl --user stop ams-shell
 event $(date -d yesterday +%F) 10:00
 as_tester systemctl --user start ams-shell
 wait_for layer tester ams-panel
-{ notified || notified; } && ok "о пропущенном напоминает после включения" || bad "пропущенное: $(cat $events)"
+wait_for notified && ok "о пропущенном напоминает после включения" || bad "пропущенное: $(cat $events)"
 dismiss
+event $(date +%F) 23:59
+as_tester niri msg action spawn -- ams-calendar
+wait_for opened ams-calendar || bad "календарь не открылся"
+sleep 1.5
+ask keys ret
+ask keys shift+tab
+ask keys down
+sleep 0.5
+ask keys delete
+sleep 0.5
+ask shot calendar-delete
+ask keys shift+tab
+ask keys ret
+wait_for shell '"events":\[\]' && ! grep -q Поезд $events && ok "событие удаляется после вопроса" || bad "удаление: $(cat $events)"
 echo '[{ сломано' > $events
 sleep 1
-click $((screen_width / 2)) 18
-wait_for layer tester ams-flyout
-sleep 1
-ask keys tab
+ask shot calendar-broken
+ask keys ret
 ask type 10
 ask keys tab
 ask type lost
 ask keys ret
 sleep 1
-ask shot flyout-events-broken
 [ "$(cat $events)" = '[{ сломано' ] && ok "испорченный файл событий не перезаписан" || bad "испорченный файл: $(cat $events)"
-ask keys esc
+as_tester niri msg action close-window
+wait_for closed ams-calendar || bad "календарь не закрылся"
 rm $events
 
-# Калькулятор: сначала счёт, потом окно с настоящими клавишами в обеих раскладках.
-calculate() {
-    local got
-    got=$(as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell calculate "$1")
-    [ "$got" = "$2" ] && ok "$1 = $2" || bad "$1 = $got, а не $2"
+# Калькулятор. Примеры счёта проверяет сборка пакета ams-apps, здесь окно с настоящими клавишами в обеих раскладках.
+# Ответ виден через буфер обмена: Ctrl+C в калькуляторе, вставка в окне foot, которое пишет строки в файл.
+calculator() { opened ams-calculator; }
+no_calculator() { closed ams-calculator; }
+window() { as_tester niri msg --json windows | grep -o "{\"id\":[0-9]*,\"title\":[^{]*\"app_id\":\"$1\"" | grep -o '[0-9]*' | head -n 1; }
+as_tester niri msg action spawn -- foot -a paste sh -c 'while read -r line; do echo "$line" >> /tmp/answers; done'
+wait_for opened paste || bad "нет окна foot"
+answer() {
+    ask keys ctrl+c
+    sleep 0.3
+    as_tester niri msg action focus-window --id "$(window paste)"
+    sleep 0.3
+    ask keys ctrl+shift+v
+    ask keys ret
+    sleep 0.3
+    as_tester niri msg action focus-window --id "$(window ams-calculator)"
+    sleep 0.3
+    [ "$(tail -n 1 /tmp/answers)" = "$1" ]
 }
-calculate "0,1+0,2" "0,3"
-calculate "0,3−0,1×3" "0"
-calculate "2+2×2" "6"
-calculate "(2+2)×2" "8"
-calculate "2(3+4" "14"
-calculate "8÷2÷2" "2"
-calculate "10−4−3" "3"
-calculate "−5×−2" "10"
-calculate "200+10%" "220"
-calculate "200−10%" "180"
-calculate "50×10%" "5"
-calculate "1÷3" "0,333333333333333"
-calculate "123456789×1000000" "123456789000000"
-calculate "1,5e+21×2" "3e+21"
-calculate "5÷0" "Infinity"
-calculate "1÷(5÷0)" "Infinity"
-calculate "2+" "NaN"
-calculate "2)" "NaN"
-calculate "1,2,3" "NaN"
-calculator() { as_tester niri msg windows | grep -q 'Title: "Калькулятор"'; }
-no_calculator() { ! calculator; }
-click -181 18
-wait_for calculator && ok "кнопка открывает калькулятор" || bad "калькулятор: $(as_tester niri msg windows)"
-as_tester niri msg windows | grep -A3 'Title: "Калькулятор"' | grep -q "Is floating: yes" && ok "калькулятор поверх окон" || bad "калькулятор: $(as_tester niri msg windows)"
 sleep 1
+click -181 18
+wait_for calculator && wait_for shell '"calculator":true' && ok "кнопка открывает калькулятор" || bad "калькулятор: $(as_tester niri msg windows)"
+as_tester niri msg windows | grep -A3 'Title: "Калькулятор"' | grep -q "Is floating: yes" && ok "калькулятор поверх окон" || bad "калькулятор: $(as_tester niri msg windows)"
+sleep 1.5
 ask type 7/2
-wait_for shell '"calculator":"7÷2"' && ok "набор с клавиатуры" || bad "набор: $(shell_state)"
+sleep 0.5
 ask shot calculator
 ask keys ret
-wait_for shell '"calculator":"3,5"' && ok "Enter считает" || bad "Enter: $(shell_state)"
+answer 3,5 && ok "набор с клавиатуры, Enter считает" || bad "Enter: $(cat /tmp/answers)"
 ask keys meta_l+spc
 for key in 9 kp_divide 2 kp_enter; do ask keys $key; done
-wait_for shell '"calculator":"4,5"' && ok "цифровой блок в русской раскладке" || bad "цифровой блок: $(shell_state)"
+answer 4,5 && ok "цифровой блок и Ctrl+C в русской раскладке" || bad "цифровой блок: $(cat /tmp/answers)"
 ask keys meta_l+spc
 for key in backspace 5 slash 0 ret; do ask keys $key; done
-wait_for shell '"calculatorError":"На ноль' && ok "деление на ноль объясняется" || bad "деление на ноль: $(shell_state)"
+sleep 0.5
 ask shot calculator-error
-# Кнопки: C 7 ÷ 2 =
-for key in "-106 207" "-106 259" "106 259" "-35 362" "0 465"; do click $((screen_width / 2 + ${key% *})) ${key#* }; done
-wait_for shell '"calculator":"3,5"' && ok "кнопки калькулятора" || bad "кнопки калькулятора: $(shell_state)"
-ask shot calculator-result
+answer "5÷0" && ok "деление на ноль оставляет выражение" || bad "деление на ноль: $(cat /tmp/answers)"
+ask keys delete
+ask type 200
+ask keys kp_add
+ask type 10
+ask keys shift+5
+ask keys ret
+answer 220 && ok "проценты" || bad "проценты: $(cat /tmp/answers)"
+# Прошлые вычисления: 220, 4,5 и 3,5.
+ask keys ctrl+h
+ask keys down
+ask keys down
+sleep 0.5
+ask shot calculator-history
+ask keys ret
+answer 3,5 && ok "прошлый ответ возвращается" || bad "прошлые вычисления: $(cat /tmp/answers)"
+ask keys delete
+ask shot calculator-keys
 ask keys esc
 wait_for no_calculator && ok "калькулятор закрывается по Esc" || bad "калькулятор не закрылся"
-$(sed -n 's/^Exec=/as_tester /p' /usr/share/applications/ams-calculator.desktop)
+$(sed -n 's/^Exec=/as_tester niri msg action spawn -- /p' /usr/share/applications/ams-calculator.desktop)
 wait_for calculator && ok "калькулятор из меню программ" || bad "калькулятор из меню"
 sleep 1
 ask keys meta_l+q
-wait_for no_calculator && shell '"calculator":null' && ok "Win+Q закрывает калькулятор" || bad "Win+Q: $(shell_state)"
+wait_for no_calculator && wait_for shell '"calculator":false' && ok "Win+Q закрывает калькулятор" || bad "Win+Q: $(shell_state)"
 click -181 18
 wait_for calculator && ok "после Win+Q калькулятор открывается снова" || bad "калькулятор больше не открывается"
+wait_for shell '"calculator":true'
 click -181 18
 wait_for no_calculator || bad "кнопка не закрыла калькулятор"
+as_tester niri msg action focus-window --id "$(window paste)"
+ask keys meta_l+q
+wait_for closed paste || bad "foot не закрылся"
 
 notify() {
     as_tester busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications \
@@ -762,11 +805,11 @@ ask keys ret
 wait_for test -e $home/list.txt && ok "новое имя сохраняет расширение" || bad "имя: $(ls $home)"
 sleep 1
 ask keys ret
-wait_for opened foot && ok "текст открывается в nano" || bad "текст: $(as_tester niri msg windows)"
+wait_for opened kitty && ok "текст открывается в nano" || bad "текст: $(as_tester niri msg windows)"
 sleep 1
 ask shot files-text
 ask keys ctrl+x
-wait_for closed foot || bad "nano не закрылся"
+wait_for closed kitty || bad "nano не закрылся"
 sleep 0.5
 ask keys delete
 wait_for test -e $home/.local/share/Trash/files/list.txt && [ ! -e $home/list.txt ] && ok "Del убирает в корзину" || bad "корзина: $(ls -R $home)"
@@ -1098,6 +1141,19 @@ for id in dark light; do
     sleep 1
     ask shot desk-$id-calendar
     ask keys esc
+    # По очереди: фокус у того, кто открылся последним, Esc нужен калькулятору.
+    start ams-calendar
+    wait_for opened ams-calendar
+    sleep 0.5
+    start ams-calculator
+    wait_for opened ams-calculator
+    sleep 1.5
+    ask shot desk-$id-programs
+    ask keys esc
+    wait_for eval '! opened ams-calculator' || bad "калькулятор не закрылся"
+    pkill -x -f "/usr/lib/ams-apps/ams-apps calendar"
+    wait_for eval '! opened ams-calendar' || bad "календарь не закрылся: $(as_tester niri msg windows)"
+    as_tester niri msg action focus-column-first
     ask keys meta_l+d
     sleep 1
     ask shot desk-$id-menu
@@ -1309,6 +1365,70 @@ finish
 END
 )
 
+# Терминал Kitty: окно Wayland, ввод, буфер обмена, цвета темы.
+kitty=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+errors() { journalctl --no-pager -b -n 40 _UID=$(id -u tester); }
+ask keys meta_l+t
+wait_for opened kitty && ok "Win+T открывает Kitty" || bad "Kitty: $(errors)"
+as_tester niri msg action maximize-column
+sleep 2
+! pgrep -x Xwayland > /dev/null && ok "Kitty работает через Wayland" || bad "Kitty запустил Xwayland"
+grep -q libgallium /proc/$(pgrep -x kitty | head -n 1)/maps && ok "рисует через mesa" || bad "mesa: $(grep -o '/usr/lib/.*' /proc/$(pgrep -x kitty | head -n 1)/maps | sort -u)"
+# Набирать длинные команды в машине долго, поэтому они лежат в файлах.
+echo 'while read -r line; do echo "$line" >> /tmp/lines; done' > /tmp/in
+echo 'printf "\033]52;c;%s\a" "$(printf okay | base64)"' > /tmp/clip
+echo 'clear; infocmp > /dev/null && echo $TERM > /tmp/term; kitten --version >> /tmp/term
+for i in 1 2 3 4 5 6 7; do printf "\033[3${i}mцвет $i \033[9${i}mяркий\033[0m\n"; done' > /tmp/colors
+ask type "sh /tmp/clip"
+ask keys ret
+ask type "sh /tmp/in"
+ask keys ret
+sleep 0.5
+ask type hello
+ask keys ret
+ask keys meta_l+spc
+ask type ghbdtn
+ask keys ret
+ask keys ctrl+shift+v
+ask keys ret
+wait_for grep -qx okay /tmp/lines && ok "буфер обмена в русской раскладке" || bad "буфер обмена: $(cat /tmp/lines)"
+ask keys ctrl+c
+ask keys meta_l+spc
+grep -qx hello /tmp/lines && grep -qx привет /tmp/lines && ok "английский и русский ввод" || bad "ввод: $(cat /tmp/lines)"
+ask type "sh /tmp/colors"
+ask keys ret
+wait_for grep -q "^kitten " /tmp/term && grep -qx xterm-kitty /tmp/term && ok "описание терминала и kitten" || bad "терминал: $(cat /tmp/term)"
+sleep 1
+ask shot kitty-dark
+ask sees 0b1220 100000
+as_tester ams-theme light
+sleep 1.5
+ask shot kitty-light
+ask sees f6f8fb 100000 && opened kitty && ok "открытый Kitty меняет цвета вместе с темой" || bad "цвета Kitty"
+as_tester ams-theme dark
+sleep 1.5
+ask sees 0b1220 100000
+ask type "nano /tmp/k5"
+ask keys ret
+sleep 1
+ask type text
+ask keys ctrl+s
+ask keys ctrl+x
+wait_for grep -qx text /tmp/k5 && ok "nano" || bad "nano: $(cat /tmp/k5)"
+sleep 0.5
+ask keys ctrl+d
+wait_for closed kitty && ok "Ctrl+D закрывает окно" || bad "Kitty не закрылся"
+check_qml
+finish
+END
+)
+
 # Два экрана рядом: у каждого своя панель и свои пространства.
 screens=$(cat <<'END'
 greeter_ready
@@ -1342,6 +1462,79 @@ echo off > "$card/status"; udevadm trigger --subsystem-match=drm
 wait_for shell '"workspaces":\["Virtual-1: [^,]*"\]' && layer tester ams-panel && ok "экран отключили, его окна перешли на первый: $(shell_state | grep -o '"workspaces":[^]]*')" || bad "отключение: $(shell_state)"
 echo on > "$card/status"; udevadm trigger --subsystem-match=drm
 wait_for shell 'Virtual-2: ' && ok "экран вернулся" || bad "возврат экрана: $(shell_state)"
+check_qml
+finish
+END
+)
+
+# Программы X11: Xwayland внутри niri. Окно даёт recipes/toolchain/test-x11.
+x11=$(cat <<'END'
+greeter_ready
+niri validate -c /etc/greetd/niri.kdl > /dev/null 2>&1 || bad "настройки экрана входа"
+[ -z "$(ls /tmp/.X11-unix 2> /dev/null)" ] && ok "до входа сервера X11 нет" || bad "X11 до входа: $(ls /tmp/.X11-unix)"
+mkdir -p /run/x11 /home/tester/.local/share/applications
+tar -C /run/x11 -xf /dev/disk/by-id/virtio-test-devices || bad "нет диска с test-x11"
+cat > /home/tester/.local/share/applications/test-x11.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Zx11
+Exec=sh -c "exec /run/x11/test-x11 >> /tmp/x11.log 2>&1"
+DESKTOP
+chown -R tester: /home/tester/.local
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+no_server() { ! pgrep -x "Xwayland|xwayland-satell" > /dev/null; }
+heard() { wait_for grep -qx "$*" /tmp/x11.log; }
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+no_server && ok "без программ X11 сервер не запущен" || bad "лишний сервер: $(pgrep -a -i xwayland)"
+journalctl --no-pager -b -o cat _COMM=niri | grep -q "listening on X11 socket" || bad "niri не ждёт программ X11: $(journalctl --no-pager -b -o cat _COMM=niri | tail -n 20)"
+# Из меню, а не напрямую: так видно, что DISPLAY доходит до программ.
+ask keys meta_l+d
+wait_for layer tester launcher || bad "меню не открылось"
+ask type zx11
+sleep 1
+ask keys ret
+wait_for opened test-x11 && ok "программа X11 открылась из меню" || bad "окно X11: $(cat /tmp/x11.log) $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
+pgrep -x Xwayland > /dev/null && ok "Xwayland запустился сам" || bad "нет Xwayland"
+wait_for grep -q "^renderer .* direct 1$" /tmp/x11.log && ok "GLX: $(grep renderer /tmp/x11.log)" || bad "GLX: $(cat /tmp/x11.log)"
+# Xwayland рисует через видеокарту, если держит её открытой. Иначе работает его программная замена.
+ls -l /proc/$(pgrep -x Xwayland)/fd | grep -q /dev/dri/renderD && ok "Xwayland рисует через видеокарту" || bad "Xwayland без видеокарты: $(ls -l /proc/$(pgrep -x Xwayland)/fd)"
+sleep 1
+ask shot x11
+ask sees 00aa55 20000
+ask type hello
+ask keys ret
+heard text hello && ok "английский ввод" || bad "английский ввод: $(cat /tmp/x11.log)"
+ask keys meta_l+spc
+ask type ghbdtn
+ask keys ret
+ask keys meta_l+spc
+heard text привет && ok "русский ввод" || bad "русский ввод: $(cat /tmp/x11.log)"
+# Буфер обмена в обе стороны. Со стороны Wayland его держит foot.
+ask keys f2
+sleep 1
+as_tester niri msg action spawn -- foot -a paste sh -c 'read -r line; echo "$line" > /tmp/from-x11; printf "\033]52;c;%s\a" "$(printf "Из Wayland" | base64)"; sleep 600'
+wait_for opened paste || bad "нет окна foot"
+sleep 1
+ask keys ctrl+shift+v
+sleep 1
+ask keys ret
+wait_for grep -qx "Из X11" /tmp/from-x11 && ok "буфер обмена: из X11 в Wayland" || bad "из X11: $(cat /tmp/from-x11)"
+sleep 1
+as_tester niri msg action focus-column-left
+sleep 1
+ask keys f3
+heard pasted Из Wayland && ok "буфер обмена: из Wayland в X11" || bad "из Wayland: $(cat /tmp/x11.log)"
+ask keys meta_l+q
+wait_for closed test-x11 && ok "Win+Q закрывает окно X11" || bad "окно X11 не закрылось"
+# Падение сервера не трогает рабочий стол, следующая программа поднимает его снова.
+pkill -KILL -x Xwayland
+wait_for no_server || bad "сервер остался: $(pgrep -a -i xwayland)"
+layer tester ams-panel || bad "панель пропала вместе с Xwayland"
+as_tester niri msg action spawn -- /run/x11/test-x11
+wait_for opened test-x11 && ok "после падения Xwayland программы X11 снова открываются" || bad "второй запуск: $(journalctl --no-pager -b -n 30 _COMM=niri)"
 check_qml
 finish
 END
@@ -1417,6 +1610,23 @@ fi
 if wants screens; then
     echo "Два экрана"
     run_desktop screens "$screens" -global virtio-vga-gl.max_outputs=2
+fi
+
+if wants kitty; then
+    rm -f out/image/kitty*.png
+    run_desktop kitty "$kitty"
+fi
+
+if wants x11; then
+    echo "Программы X11"
+    cargo build --quiet --locked --release --manifest-path tools/forge/Cargo.toml
+    tools/forge/target/release/forge build test-x11 > /dev/null
+    package=$(ls -t "out/bootstrap/$(uname -m)"/test-x11-[0-9]*.pkg.tar.zst | head -n 1)
+    mkdir "$tmp/x11"
+    bsdtar -xf "$package" -C "$tmp/x11" --strip-components 3 tools/share/test-x11
+    tar -C "$tmp/x11" -cf "$tmp/x11.tar" .
+    run_desktop x11 "$x11" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/x11.tar" \
+        -device virtio-blk-pci,drive=devices,serial=test-devices
 fi
 
 if wants theme; then

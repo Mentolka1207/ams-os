@@ -81,9 +81,17 @@ done < <(find "$image/usr" -type f -print0)
 [ "$count" -gt 100 ] || fail "проверено подозрительно мало файлов: $count"
 echo "  проверено файлов: $count"
 
-step "X11 в системе нет"
-found=$(find "$image/usr" \( -name 'libX*.so*' -o -name 'libxcb*.so*' -o -name Xwayland \) -print)
-[ -z "$found" ] || fail "библиотеки X11: $found"
+step "Программы AMS работают без X11"
+# Только прямые зависимости: через EGL из Mesa библиотеки X11 загружаются у всех, но без сервера X11 они не нужны.
+count=0
+while IFS= read -r file; do
+    needed=$(readelf -d "$file" 2> /dev/null | grep NEEDED) || continue
+    count=$((count + 1))
+    found=$(grep -oE 'libX[^]]*|libxcb[^]]*' <<< "$needed" | tr '\n' ' ') || true
+    [ -z "$found" ] || fail "$file требует X11: $found"
+done < <(find "$image"/usr/{bin/{ams-*,niri,quickshell,qs,foot,fuzzel},lib/{ams-*,qt6,libQt6*}} -type f)
+[ "$count" -gt 20 ] || fail "проверено подозрительно мало программ: $count"
+echo "  проверено файлов: $count"
 
 step "Запуск внутри образа"
 bwrap --ro-bind "$image" / --proc /proc --dev /dev --tmpfs /tmp --unshare-all \
