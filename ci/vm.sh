@@ -315,10 +315,11 @@ wait_for shell '"events":\[\]' && ! grep -q doctor $events && ok "событие
 ask keys esc
 wait_for no_layer tester ams-flyout
 dismiss
-event $(date -d '+1 minute' '+%F %H:%M')
+due=$(date -d '+1 minute' '+%F %H:%M')
+event $due
 sleep 2
 no_layer tester ams-notifications && ok "раньше времени напоминания нет" || bad "напоминание раньше времени"
-{ wait_for layer tester ams-notifications || notified; } && notified && [ "$(date +%S)" -lt 10 ] && ok "напоминание вовремя" || bad "напоминание в $(date +%T): $(cat $events)"
+{ wait_for layer tester ams-notifications || notified; } && notified && late=$(($(date +%s) - $(date -d "$due" +%s))) && [ $late -ge -1 ] && [ $late -lt 10 ] && ok "напоминание вовремя" || bad "напоминание в $(date +%T): $(cat $events)"
 ask shot reminder
 dismiss
 as_tester systemctl --user stop ams-shell

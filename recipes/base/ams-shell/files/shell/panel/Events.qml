@@ -81,7 +81,8 @@ Singleton {
     function check() {
         if (!ready || sender.running)
             return;
-        const now = new Date();
+        // Часы панели объявляют новую минуту до полсекунды раньше срока, без этого напоминание ждало бы ещё минуту.
+        const now = new Date(Math.max(Date.now(), Time.now.getTime()));
         const due = list.find(event => event.remind >= 0 && !event.reminded && start(event) - event.remind * 60000 <= now);
         if (!due)
             return;
