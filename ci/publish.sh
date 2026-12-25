@@ -56,6 +56,8 @@ while IFS=$'\t' read -r package license file; do
     if [[ $license = LicenseRef-* ]]; then continue; fi
     id=$(basename "$(dirname "$file")")
     name=${id:0:10}-$(basename "$file")
+    # Прочие знаки, например ~, GitHub заменил бы сам, и имена разошлись бы с sources.txt.
+    name=${name//[^A-Za-z0-9._+-]/_}
     case $name in *.tar) name+=.zst ;; esac
     printf '%s\t%s\t%s\n' "$package" "$license" "$name" >> "$out/packages/sources.txt"
     if [ -n "${done[$name]:-}" ]; then continue; fi
