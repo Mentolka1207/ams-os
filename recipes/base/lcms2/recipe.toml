@@ -1,0 +1,23 @@
+[package]
+name = "lcms2"
+version = "2.19.1"
+release = 1
+description = "Цветовые профили"
+url = "https://www.littlecms.com/"
+license = ["MIT"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/l/lcms2/lcms2_2.19.1.orig.tar.gz"
+sha256 = "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
+    --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
+    -D tests=disabled -D utils=false -D jpeg=disabled -D tiff=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

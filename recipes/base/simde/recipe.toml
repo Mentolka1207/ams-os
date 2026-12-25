@@ -1,0 +1,20 @@
+[package]
+name = "simde"
+version = "0.8.2"
+release = 1
+description = "Заголовки векторных команд для сборки Kitty"
+url = "https://github.com/simd-everywhere/simde"
+license = ["MIT"]
+arch = "any"
+depends = ["filesystem"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/simd-everywhere/simde/releases/download/v0.8.2/simde-amalgamated-0.8.2.tar.xz"
+sha256 = "59068edc3420e75c5ff85ecfd80a77196fb3a151227a666cc20abb313a5360bf"
+
+[build]
+script = '''
+install -d "$pkgdir/usr/include"
+cp -r "simde-amalgamated-$version" "$pkgdir/usr/include/simde"
+'''

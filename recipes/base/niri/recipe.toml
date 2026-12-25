@@ -1,11 +1,11 @@
 [package]
 name = "niri"
 version = "26.04"
-release = 2
+release = 3
 description = "Рабочий стол: композитор Wayland с прокручиваемыми окнами"
 url = "https://github.com/niri-wm/niri"
 license = ["GPL-3.0-or-later"]
-depends = ["glibc", "gcc-libs", "bash", "cairo", "foot", "fuzzel", "glib2", "libdisplay-info", "libglvnd", "libinput", "libxkbcommon", "mesa", "pango", "pipewire", "pixman", "procps-ng", "seatd", "systemd", "wayland", "wireplumber"]
+depends = ["glibc", "gcc-libs", "bash", "cairo", "foot", "fuzzel", "glib2", "kitty", "libdisplay-info", "libglvnd", "libinput", "libxkbcommon", "mesa", "pango", "pipewire", "pixman", "procps-ng", "seatd", "systemd", "wayland", "wireplumber"]
 makedepends = ["cross-gcc", "rust"]
 backup = ["etc/niri/config.kdl"]
 
@@ -60,7 +60,7 @@ edit() {
 }
 edit '/^ *\/\/ You can set rules, model/i\            // Win+Пробел переключает английскую и русскую раскладки.\n            layout "us,ru"\n            options "grp:win_space_toggle"\n'
 edit '/^\/\/ This line starts waybar/d; /^spawn-at-startup "waybar"/d'
-edit 's/"Open a Terminal: alacritty" { spawn "alacritty"/"Терминал foot" { spawn "foot"/'
+edit 's/"Open a Terminal: alacritty" { spawn "alacritty"/"Терминал Kitty" { spawn "kitty"/'
 edit 's/"Run an Application: fuzzel"/"Запуск программ fuzzel"/'
 edit '/spawn "swaylock"/d'
 edit '/(orca)/d; /exec orca/d'

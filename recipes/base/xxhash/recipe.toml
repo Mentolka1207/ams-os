@@ -1,0 +1,21 @@
+[package]
+name = "xxhash"
+version = "0.8.3"
+release = 1
+description = "Быстрые контрольные суммы"
+url = "https://xxhash.com/"
+license = ["BSD-2-Clause"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/x/xxhash/xxhash_0.8.3.orig.tar.gz"
+sha256 = "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80"
+
+[build]
+script = '''
+cd "xxHash-$version"
+args=(CC=$TARGET-gcc AR=$TARGET-ar PREFIX=/usr LIBDIR=/usr/lib)
+make -j$JOBS "${args[@]}" lib
+make "${args[@]}" DESTDIR="$pkgdir" install_libxxhash install_libxxhash.includes install_libxxhash.pc
+'''

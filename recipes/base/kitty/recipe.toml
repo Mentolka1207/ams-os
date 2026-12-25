@@ -1,0 +1,192 @@
+[package]
+name = "kitty"
+version = "0.51.1"
+release = 1
+description = "Терминал Kitty"
+url = "https://sw.kovidgoyal.net/kitty/"
+license = ["GPL-3.0-only"]
+depends = ["glibc", "bash", "cairo", "dbus", "dejavu-fonts", "fontconfig", "freetype", "harfbuzz", "lcms2", "libglvnd", "libpng", "libx11", "libxcursor", "libxi", "libxinerama", "libxkbcommon", "libxrandr", "ncurses", "openssl", "pixman", "python", "systemd", "wayland", "xxhash", "zlib"]
+makedepends = ["cross-gcc", "go", "simde", "slang", "wayland-protocols", "wayland-scanner"]
+backup = ["etc/xdg/kitty/kitty.conf"]
+
+[[source]]
+url = "https://github.com/kovidgoyal/kitty/releases/download/v0.51.1/kitty-0.51.1.tar.xz"
+sha256 = "d10050949feed8bfa584eb28c2a458996aa6e96d9c6b199f8f03980e37c42312"
+
+[[source]]
+url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.tar.xz"
+sha256 = "01172f37db8543edb102e5cb5c64101c9f4686630804d49b419aa07b23a69996"
+
+# Модули Go. Имя после # нужно, потому что у всех файлов оно было бы v<версия>.zip. go сверяет их ещё раз по go.sum.
+[[source]]
+url = "https://proxy.golang.org/github.com/!a!l!tree/bigfloat/@v/v0.3.0.zip#go~github.com~+a+l+tree~bigfloat~~v0.3.0.zip"
+sha256 = "450c86133b895c131df0a6aa8b9392db4014ab157dab697452545d193b714b5a"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/alecthomas/chroma/v2/@v/v2.27.0.zip#go~github.com~alecthomas~chroma~v2~~v2.27.0.zip"
+sha256 = "8eb074aaf4a7b4cf406e81062cf5d6b54c32797be53f5287d88ef570fa73625f"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/bmatcuk/doublestar/v4/@v/v4.10.4.zip#go~github.com~bmatcuk~doublestar~v4~~v4.10.4.zip"
+sha256 = "59c0b96a9a10f87143896503513d985ef57524d31c8dfc45dcec921c4c9b5b5a"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/dlclark/regexp2/v2/@v/v2.13.0.zip#go~github.com~dlclark~regexp2~v2~~v2.13.0.zip"
+sha256 = "24e34b3f6bca1a99195808c443b41b184139a5187d4b8a6f30e96e00a87526b1"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/emmansun/base64/@v/v0.11.0.zip#go~github.com~emmansun~base64~~v0.11.0.zip"
+sha256 = "fd85ed959ca02e3a197f47bbdbb428413d41e845e1ee9ff6b8144fa3de3ff5fa"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/google/go-cmp/@v/v0.7.0.zip#go~github.com~google~go-cmp~~v0.7.0.zip"
+sha256 = "64a9ce046f2c320e3783fba0d1f4a15f8a18f0b009b67bf27f7630919db3f539"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/google/uuid/@v/v1.6.0.zip#go~github.com~google~uuid~~v1.6.0.zip"
+sha256 = "d0f02f377217f42702e259684e06441edbf5140dddcc34ba9bea56038b38a6ed"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/hako/durafmt/@v/v0.0.0-20210608085754-5c1018a4e16b.zip#go~github.com~hako~durafmt~~v0.0.0-20210608085754-5c1018a4e16b.zip"
+sha256 = "5501986c6e3662ea3e588ed52679ad1548a78bcc8cead1aae13c2e5ab5c55c10"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.4.zip#go~github.com~klauspost~compress~~v1.20.4.zip"
+sha256 = "680860caaacbb74f2010f32e4eb81f14cdc597e8a4633c7316946ab7cca5895a"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/klauspost/cpuid/v2/@v/v2.2.10.zip#go~github.com~klauspost~cpuid~v2~~v2.2.10.zip"
+sha256 = "db89665fa22cef477dc551b72d49707c516b749c17ed154bf67eb8081ee08dff"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/kovidgoyal/dbus/@v/v0.0.0-20250519011319-e811c41c0bc1.zip#go~github.com~kovidgoyal~dbus~~v0.0.0-20250519011319-e811c41c0bc1.zip"
+sha256 = "91c4821aa808296304f67c81d9610e35d9836829c7e791211e3ecfa8f2e1a501"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/kovidgoyal/go-parallel/@v/v1.1.1.zip#go~github.com~kovidgoyal~go-parallel~~v1.1.1.zip"
+sha256 = "30c83e44b088a2ec81f4a86958edcd3f40fb446ed5bcc6d16b7b825e47b515ab"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/kovidgoyal/go-shm/@v/v1.0.0.zip#go~github.com~kovidgoyal~go-shm~~v1.0.0.zip"
+sha256 = "0765100630f55578820c7bc81b9da4b45dfaec4cb292a45077c160598c7ad3d6"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/kovidgoyal/go-shm/v2/@v/v2.0.1.zip#go~github.com~kovidgoyal~go-shm~v2~~v2.0.1.zip"
+sha256 = "1af908607668b6ea8f9aaef8c0217e8232f44c588f19a1171b534d61ff08102d"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/kovidgoyal/imaging/@v/v1.9.0.zip#go~github.com~kovidgoyal~imaging~~v1.9.0.zip"
+sha256 = "97cb93790bd0cfeafe5c3d19aa4638112379c2590a61abe10053eb0654785a70"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/nwaples/rardecode/v2/@v/v2.4.6.zip#go~github.com~nwaples~rardecode~v2~~v2.4.6.zip"
+sha256 = "898b8d480569923cf052ffaa597a57cff6d7fa5ea638e50195f74808c0414a0d"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/rwcarlsen/goexif/@v/v0.0.0-20190401172101-9e8deecbddbd.zip#go~github.com~rwcarlsen~goexif~~v0.0.0-20190401172101-9e8deecbddbd.zip"
+sha256 = "98e8ce7bf484716bdf272f31ee01354599f4ec4b4ece7c04156c15b264d8f6ec"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/seancfoley/bintree/@v/v1.4.0.zip#go~github.com~seancfoley~bintree~~v1.4.0.zip"
+sha256 = "e7779390869a4a28e951692da5637817fb4f42610ec49520f142fb080b07c83b"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/seancfoley/ipaddress-go/@v/v1.8.5.zip#go~github.com~seancfoley~ipaddress-go~~v1.8.5.zip"
+sha256 = "8f7a2dc3bfc6896ae14288b37b2ec2ec97ae8422945ef79791e4cf667e61a2f8"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/sgtdi/fswatcher/@v/v1.3.0.zip#go~github.com~sgtdi~fswatcher~~v1.3.0.zip"
+sha256 = "2079daf1f69c09bcb449aff3a25de713aaecdb2098d6b61a096021464ff2442a"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/shirou/gopsutil/v4/@v/v4.26.10.zip#go~github.com~shirou~gopsutil~v4~~v4.26.10.zip"
+sha256 = "7e4bf82f0b6dfb18d36c86d2f599536595e8ab7277f567cdc650c7596755dd50"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/tklauser/go-sysconf/@v/v0.4.0.zip#go~github.com~tklauser~go-sysconf~~v0.4.0.zip"
+sha256 = "61e89253bc4d7091170601be12633dc02e94a3bc30470b081a2449944fa18784"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/tklauser/numcpus/@v/v0.12.0.zip#go~github.com~tklauser~numcpus~~v0.12.0.zip"
+sha256 = "56c22a112976df3a4d8db776b41288658070650ae6382ec86d0a32fc07af0276"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/ulikunitz/xz/@v/v0.5.17.zip#go~github.com~ulikunitz~xz~~v0.5.17.zip"
+sha256 = "14fd36aba2f4bae6ed85e8b8b2269f3fe5743dc3b6e3d73a3ef7469f20d5cc5e"
+
+[[source]]
+url = "https://proxy.golang.org/github.com/zeebo/xxh3/@v/v1.1.0.zip#go~github.com~zeebo~xxh3~~v1.1.0.zip"
+sha256 = "0cd36657902317f81f3d31b217ebaca6f98dfb665f1af611d1db0904a689bcd1"
+
+[[source]]
+url = "https://proxy.golang.org/golang.org/x/exp/@v/v0.0.0-20230801115018-d63ba01acd4b.zip#go~golang.org~x~exp~~v0.0.0-20230801115018-d63ba01acd4b.zip"
+sha256 = "73937c2f21441e041c310affa14c770a76d1d7d1495d16c0ed4b5b7176d7d724"
+
+[[source]]
+url = "https://proxy.golang.org/golang.org/x/image/@v/v0.48.0.zip#go~golang.org~x~image~~v0.48.0.zip"
+sha256 = "49489602fe3caf8a606a62422037b70daabaf579a0606359d838c545e3d8121f"
+
+[[source]]
+url = "https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip#go~golang.org~x~sys~~v0.50.0.zip"
+sha256 = "b115e8a144a7c9d1df3ffb8af20b283e162844b5b624a97ee342955cca69b9e6"
+
+[[source]]
+url = "https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip#go~golang.org~x~text~~v0.44.0.zip"
+sha256 = "e51c60a7d121a493048b1638023983ce183bd5d70df1db495423ce1415663202"
+
+[[source]]
+url = "https://proxy.golang.org/howett.net/plist/@v/v1.0.1.zip#go~howett.net~plist~~v1.0.1.zip"
+sha256 = "a73da26d715d28d6086411893d10d9efdf7c023f208518180aeaec7da7485a21"
+
+[build]
+script = '''
+# Модули Go раскладываются так, как их отдаёт proxy.golang.org: go берёт их отсюда, сеть не нужна.
+for zip in go~*.zip; do
+    path=${zip#go~}; number=${path##*~~}; path=${path%~~*}; path=${path//\~//}; dir=proxy/${path//+/!}/@v
+    install -D "$zip" "$dir/$number"
+    number=${number%.zip}
+    echo "{\"Version\":\"$number\"}" > "$dir/$number.info"
+    bsdtar -xOf "$zip" "$(bsdtar -tf "$zip" | grep -E '@[^/]*/go\.mod$')" > "$dir/$number.mod" 2> /dev/null ||
+        echo "module $(sed -E 's/\+([a-z])/\U\1/g' <<< "$path")" > "$dir/$number.mod"
+done
+export GOPROXY=file://$srcdir/proxy GOSUMDB=off GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -modcacherw"
+export GOPATH=/build/go GOCACHE=/build/go-cache CGO_ENABLED=0
+
+cp SymbolsNerdFontMono-Regular.ttf "$name-$version/fonts/" 2> /dev/null || install -D SymbolsNerdFontMono-Regular.ttf "$name-$version/fonts/SymbolsNerdFontMono-Regular.ttf"
+cd "$name-$version"
+# setup.py запускает собранный kitty, чтобы создать часть кода и шейдеры. Процессор у сборочной машины тот же,
+# поэтому программы AMS работают и здесь, если дать им загрузчик и библиотеки из /sysroot.
+loader=/sysroot/usr/lib/ld-linux-x86-64.so.2
+export PYTHONHOME=/sysroot/usr CC=$TARGET-gcc
+# Описания шейдеров пишутся в порядке множеств Python. Без этого он каждый раз другой, и сборка не повторяется.
+export PYTHONHASHSEED=0
+# Дочерние процессы Python запускает файлом из sys.executable, поэтому там должна стоять обёртка, а не сам python.
+printf '#!/bin/bash\nexec %s --library-path /sysroot/usr/lib /sysroot/usr/bin/python3.14 "$@"\n' $loader > "$srcdir/python"
+setup() {
+    "$srcdir/python" -c 'import runpy, sys
+sys.executable = sys.argv.pop(1)
+sys.argv[0] = "setup.py"
+runpy.run_path("setup.py", run_name="__main__")' "$srcdir/python" "$@"
+}
+# Генератор кода Wayland лежит в /tools. Не найдя его, setup.py молча собрал бы Kitty только для X11.
+cat > "$srcdir/pkg-config" <<'END'
+#!/bin/bash
+case " $* " in *" wayland-scanner "*) unset PKG_CONFIG_SYSROOT_DIR; export PKG_CONFIG_LIBDIR=/tools/lib/pkgconfig ;; esac
+exec pkg-config "$@"
+END
+chmod 755 "$srcdir"/{python,pkg-config}
+export PKGCONFIG_EXE=$srcdir/pkg-config
+args=(--python-compiler-flags=-I/sysroot/usr/include/python3.14 --python-linker-flags=-lpython3.14
+    --vcs-rev=v$version --update-check-interval=0 --shell-integration="enabled no-rc" --verbose)
+LDFLAGS="${LDFLAGS:-} -Wl,--dynamic-linker=$loader -Wl,--disable-new-dtags -Wl,-rpath,/sysroot/usr/lib" \
+    setup build "${args[@]}"
+# Второй проход уже для AMS, с готовым кодом.
+rm -rf build kitty/launcher/kitt*
+setup linux-package "${args[@]}" --prefix="$pkgdir/usr" --skip-code-generation
+test -e "$pkgdir/usr/lib/kitty/kitty/glfw-wayland.so"
+install -Dm644 "$filesdir/kitty.conf" "$pkgdir/etc/xdg/kitty/kitty.conf"
+# Открывать этим терминалом ссылки и картинки никто не просил.
+rm "$pkgdir/usr/share/applications/kitty-open.desktop"
+# Справка на 26 МБ есть на сайте Kitty, страницы man остаются.
+rm -r "$pkgdir/usr/share/doc"
+'''
