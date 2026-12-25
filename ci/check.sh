@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Полная проверка: код forge, сборка пакетов, повторяемость, образ, загрузка в QEMU.
+# Полная проверка: код forge, сборка пакетов, повторяемость, эталонные суммы, образ, загрузка в QEMU.
 # Запуск из любого каталога: ci/check.sh. Нужен mkosi 27, путь можно задать в MKOSI.
 # Первый запуск собирает компилятор и идёт долго, дальше forge берёт готовые пакеты.
 set -euo pipefail
@@ -40,6 +40,21 @@ echo "$second"
 
 step "Репозиторий"
 "$forge" repo
+
+step "Эталонные суммы"
+# Не сверяются ams-keyring (в нём свой ключ) и nvidia-open (сборка пока не повторяется побайтно).
+reference=ci/hashes-$arch.txt
+if [ -f "$reference" ]; then
+    names=$(bsdtar -xOf "$repo/ams.db" '*/desc' | awk '/^%FILENAME%$/ { getline; print }' \
+        | grep -vE '^(ams-keyring|nvidia-open)-[0-9]' | LC_ALL=C sort)
+    [ "$(wc -l <<< "$names")" -gt 100 ] || fail "в базе репозитория подозрительно мало пакетов"
+    # shellcheck disable=SC2086  # в именах пакетов нет пробелов
+    (cd "$repo" && sha256sum -- $names) > out/hashes.txt
+    diff "$reference" out/hashes.txt || fail "суммы не совпали (< эталон, > сборка). Если пакеты менялись намеренно: cp out/hashes.txt $reference"
+    echo "  совпали: $(wc -l < out/hashes.txt)"
+else
+    echo "  для $arch эталона нет"
+fi
 
 step "Образ"
 ci/image.sh image --format directory --bootable no --force build

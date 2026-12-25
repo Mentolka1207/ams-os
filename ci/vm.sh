@@ -2,7 +2,8 @@
 # Запуск AMS в QEMU.
 #   ci/vm.sh        консоль с входом под root, выход: poweroff или Ctrl-A X
 #   ci/vm.sh niri   окно с экраном входа и рабочим столом, пароль пользователя tester пишется в терминал
-#   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
+#   ci/vm.sh test   автотест: все части, по нескольку машин сразу, сколько позволит память.
+#                   Упавшая часть не мешает остальным. Одну часть запускает
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
 #                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки),
 #                   theme (темы), panel (пространства, история уведомлений, трей),
@@ -12,6 +13,32 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 disk=out/image/ams.raw
 [ -f "$disk" ] || { echo "нет $disk, сначала ci/check.sh" >&2; exit 1; }
+
+if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
+    # Машине нужно 2 ГБ и немного самому QEMU. Больше трёх сразу мешают друг другу: рисует процессор.
+    most=$(($(awk '/^MemAvailable/ { print $2 }' /proc/meminfo) / 2300000))
+    [ "$most" -le $(($(nproc) / 4)) ] || most=$(($(nproc) / 4))
+    [ "$most" -le 3 ] || most=3
+    [ "$most" -ge 1 ] || most=1
+    echo "Машин сразу: $most"
+    mkdir -p out/logs
+    trap 'trap - INT TERM; kill 0' INT TERM
+    parts=(desktop devices panel apps power boot theme screens vmware)
+    for part in "${parts[@]}"; do
+        rm -f "out/logs/part-$part.ok"
+        while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n || true; done
+        { ci/vm.sh test "$part" > "out/logs/part-$part.log" 2>&1 && touch "out/logs/part-$part.ok"; } &
+    done
+    wait
+    failed=()
+    for part in "${parts[@]}"; do
+        printf '\n-- %s\n' "$part"
+        cat "out/logs/part-$part.log"
+        [ -e "out/logs/part-$part.ok" ] || failed+=("$part")
+    done
+    [ "${#failed[@]}" = 0 ] || { echo "ОШИБКА: не прошли части: ${failed[*]}" >&2; exit 1; }
+    exit
+fi
 
 # shellcheck source=ci/lib.sh
 . ci/lib.sh
@@ -53,9 +80,9 @@ if [ "${1:-}" != test ]; then
     exit
 fi
 
-part=${2:-all}
-case $part in all | boot | desktop | power | devices | apps | theme | panel | screens | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
-wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
+part=$2
+case $part in boot | desktop | power | devices | apps | theme | panel | screens | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+wants() { [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
 legacy=/usr/share/ovmf/OVMF.legacy.fd
