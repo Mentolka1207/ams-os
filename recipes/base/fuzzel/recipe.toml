@@ -1,7 +1,7 @@
 [package]
 name = "fuzzel"
 version = "1.12.0"
-release = 1
+release = 2
 description = "Меню запуска программ"
 url = "https://codeberg.org/dnkl/fuzzel"
 license = ["MIT"]
@@ -27,4 +27,23 @@ meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --li
     -D werror=false -D enable-cairo=disabled -D png-backend=libpng -D svg-backend=none
 ninja -C build -j$JOBS
 DESTDIR="$pkgdir" ninja -C build install
+# Цвета тёмной темы AMS. Если в «Настройках» выбрали тему, её файл заменяет их, а если файла нет, fuzzel его пропускает.
+cat >> "$pkgdir/etc/xdg/fuzzel/fuzzel.ini" <<'END'
+
+[colors]
+background=0b1220ff
+border=2b3b58ff
+text=e8eef7ff
+prompt=9fb0c8ff
+placeholder=9fb0c8ff
+input=e8eef7ff
+match=7fc8ffff
+selection=2a3a57ff
+selection-text=e8eef7ff
+selection-match=7fc8ffff
+counter=9fb0c8ff
+
+[main]
+include=~/.config/ams/colors/fuzzel.ini
+END
 '''

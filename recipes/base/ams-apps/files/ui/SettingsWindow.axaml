@@ -43,6 +43,21 @@
             <ComboBox x:Name="LockBox" MinWidth="180" SelectionChanged="OnLock" />
           </StackPanel>
         </Border>
+        <Border Classes="card">
+          <StackPanel x:Name="ThemeCard" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <local:Icon Kind="palette" Stroke="{StaticResource Accent}" />
+              <TextBlock Classes="title" Text="Тема" />
+            </StackPanel>
+            <ComboBox x:Name="ThemeBox" MinWidth="180" SelectionChanged="OnTheme" />
+            <TextBlock x:Name="ThemeProblem" Foreground="{StaticResource Danger}" TextWrapping="Wrap" IsVisible="False" />
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button Content="Создать свою…" Click="OnThemeCopy" />
+              <Button x:Name="ThemeEdit" Content="Изменить цвета…" Click="OnThemeEdit" />
+              <Button x:Name="ThemeDelete" Content="Удалить" Click="OnThemeDelete" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </ScrollViewer>
 
@@ -69,6 +84,7 @@
                  TextWrapping="Wrap" TextAlignment="Center" Margin="16" />
       <Button x:Name="PickerDone" Grid.Row="2" Classes="main" Content="Сделать обоями" Margin="8" HorizontalAlignment="Right" IsEnabled="False" Click="OnPickerDone" />
     </Grid>
+    <local:ThemeEditor x:Name="Editor" IsVisible="False" />
     <local:Overlay x:Name="Overlay" />
   </Panel>
 </Window>

@@ -204,6 +204,73 @@ Check("настройки: файл по ссылке", () =>
     return new FileInfo(At("cfg4", "shell.json")).LinkTarget == "real.json" && File.ReadAllText(At("cfg4", "real.json")).Contains('3');
 });
 
+var themesFolder = args.Length > 1 ? args[1] : "themes";
+Themes Fresh(string name, string settings = "{}") => new(new ShellConfig(Write(At(name, "shell.json"), settings)), themesFolder);
+Check("темы: готовые читаются, тёмная совпадает со встроенной, текст контрастный", () =>
+{
+    var ready = Fresh("th0").List();
+    return ready.Select(theme => theme.Id).SequenceEqual(["dark", "light"]) && ready.All(theme => !theme.Unreadable().Any())
+        && ready[0].Name == ColorTheme.Dark.Name && ColorTheme.Keys.All(key => ready[0][key] == ColorTheme.Dark[key]) && ready[1].Light;
+});
+Check("темы: копия, правка, удаление", () =>
+{
+    var themes = Fresh("th1", """{ "своё": 1 }""");
+    var config = new ShellConfig(At("th1", "shell.json"));
+    var copy = themes.Copy(themes.Load("light"), "Моя / тема");
+    var second = themes.Copy(copy, "Моя / тема");
+    var taken = themes.Copy(copy, "Dark");
+    themes.Save(copy with { Colors = new Dictionary<string, string>(copy.Colors) { ["accent"] = "#aa0055" } });
+    config.SetTheme(copy.Id);
+    var (current, problem) = themes.Current();
+    var changed = problem == null && current.Name == "Моя / тема" && current["accent"] == "#aa0055" && current.Light;
+    themes.Delete(copy.Id);
+    return changed && second.Id != copy.Id && taken.Id == "dark-2" && config.LoadTheme() == "dark" && themes.List().Count == 4
+        && File.ReadAllText(config.Path).Contains("своё");
+});
+Check("темы: готовую не изменить и не удалить", () =>
+{
+    var themes = Fresh("th2");
+    var refused = 0;
+    foreach (var action in new Action[] { () => themes.Save(ColorTheme.Dark), () => themes.Delete("light"), () => themes.Load("../shell"), () => themes.Load(".x") })
+        try { action(); }
+        catch (InvalidDataException) { refused++; }
+    // Файл с именем готовой темы её не подменяет.
+    Write(At("th2", "themes", "dark.json"), "{}");
+    return refused == 4 && themes.Load("dark")["night"] == ColorTheme.Dark["night"];
+});
+Check("темы: файл с ошибкой заменяет тёмная", () =>
+{
+    var good = ColorTheme.Dark.ToJson().ToJsonString();
+    var broken = new[]
+    {
+        "", "{", "[]", "{}", good.Replace("\"dark\"", "\"blue\""), good.Replace("#7fc8ff", "#7fc8ff80"), good.Replace("#7fc8ff", "red"),
+        good.Replace("\"#7fc8ff\"", "7"), good.Replace("accent", "acent"), good.Replace("#7fc8ff", "#7fc8f\\\""), good.Replace("\"warm\"", "\"accent\""),
+    };
+    var themes = Fresh("th3", """{ "theme": "bad" }""");
+    return broken.All(text =>
+    {
+        Write(At("th3", "themes", "bad.json"), text);
+        var (theme, problem) = themes.Current();
+        var ok = theme == ColorTheme.Dark && problem != null && themes.List().Count == 2;
+        if (!ok) Console.WriteLine("принято: " + text);
+        return ok;
+    }) && Fresh("th4", """{ "theme": "нет" }""").Current().Problem != null && Fresh("th5").Current() == (ColorTheme.Dark, null)
+        && Fresh("th7", "{").Current().Problem != null;
+});
+Check("темы: цвета для niri и fuzzel", () =>
+{
+    var themes = Fresh("th6", """{ "theme": "light" }""");
+    var config = new ShellConfig(At("th6", "shell.json"));
+    var colors = At("th6", "colors");
+    themes.Generate(colors);
+    var made = File.ReadAllText(At("th6", "colors", "niri.kdl")).Contains("active-color \"#0b62a8\"") && File.ReadAllText(At("th6", "colors", "fuzzel.ini")).Contains("background=f6f8fbff");
+    config.SetTheme("нет такой");
+    themes.Generate(colors);
+    return made && Directory.GetFileSystemEntries(colors).Length == 0;
+});
+Check("темы: смесь и контраст", () => ColorTheme.Mix("#000000", "#ff8040", 0.5) == "#804020" && Math.Abs(ColorTheme.Contrast("#ffffff", "#000000") - 21) < 0.001
+    && ColorTheme.Dark.Unreadable().Any() == false && (ColorTheme.Dark with { Colors = new Dictionary<string, string>(ColorTheme.Dark.Colors) { ["text"] = "#0b1220" } }).Unreadable().First().Text == "text");
+
 if (Directory.Exists(At("r2")))
     File.SetUnixFileMode(At("r2"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 Directory.Delete(root, recursive: true);

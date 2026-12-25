@@ -212,7 +212,7 @@ sealed partial class FilesWindow : Window
         NameColumn.Content = "Имя" + Mark(Column.Name);
         SizeColumn.Content = "Размер" + Mark(Column.Size);
         DateColumn.Content = (InTrash ? "Удалён" : "Изменён") + Mark(Column.Date);
-        HiddenIcon.Stroke = Brush(hidden ? "Accent" : "Text");
+        HiddenIcon.Stroke = App.Brush(hidden ? "Accent" : "Text");
         ShowStatus();
     }
 
@@ -225,8 +225,6 @@ sealed partial class FilesWindow : Window
         else
             List.Focus();
     }
-
-    static IBrush? Brush(string name) => (IBrush?)Application.Current!.Resources[name];
 
     void ShowStatus()
     {

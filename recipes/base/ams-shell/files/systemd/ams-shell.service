@@ -6,8 +6,8 @@ StartLimitIntervalSec=60
 StartLimitBurst=10
 
 [Service]
-# Папка ~/.config/ams: панель следит за настройками в ней, поэтому она нужна заранее.
-ConfigurationDirectory=ams
+# Панель следит за настройками и темами в этих папках, поэтому они нужны заранее.
+ConfigurationDirectory=ams ams/themes
 Slice=session.slice
 Environment=QT_QPA_PLATFORM=wayland
 ExecStart=/usr/bin/quickshell --no-color -p /usr/share/ams-shell/shell.qml

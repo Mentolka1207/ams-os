@@ -8,7 +8,30 @@ import qs.panel
 
 ShellRoot {
     // Обновление меняет файлы по одному, перечитывать их на ходу нельзя.
-    Component.onCompleted: Quickshell.watchFiles = false
+    Component.onCompleted: {
+        Quickshell.watchFiles = false;
+        Theme.followSettings = true;
+        painter.start();
+    }
+
+    // Те же цвета получают рамки окон niri и меню программ fuzzel.
+    Process {
+        id: painter
+        property bool again: false
+        command: ["ams-theme", "--apply"]
+        onExited: if (again) { again = false; running = true; }
+        function start() {
+            if (running)
+                again = true;
+            else
+                running = true;
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onColorsChanged() { painter.start(); }
+    }
 
     Variants {
         model: Quickshell.screens
@@ -47,6 +70,8 @@ ShellRoot {
 
         function state(): string {
             return JSON.stringify({
+                theme: Theme.chosen,
+                night: Theme.colors.night,
                 layout: Niri.layoutCode,
                 network: Network.icon,
                 volume: Audio.available ? Audio.percent : null,

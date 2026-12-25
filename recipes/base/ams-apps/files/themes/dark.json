@@ -1,0 +1,16 @@
+{
+  "name": "Тёмная",
+  "base": "dark",
+  "colors": {
+    "night": "#0b1220",
+    "surface": "#121b2c",
+    "raised": "#1e2a40",
+    "hover": "#2a3a57",
+    "line": "#2b3b58",
+    "text": "#e8eef7",
+    "muted": "#9fb0c8",
+    "accent": "#7fc8ff",
+    "warm": "#ffb86b",
+    "danger": "#ff8b8b"
+  }
+}

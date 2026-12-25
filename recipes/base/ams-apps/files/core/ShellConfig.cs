@@ -41,22 +41,33 @@ sealed class ShellConfig(string path)
         return (wallpaper, Math.Max(0, minutes));
     }
 
+    /// <summary>Имя выбранной темы, пустое, если её не выбирали.</summary>
+    public string LoadTheme() => Read()["theme"] is JsonValue text && text.TryGetValue(out string? id) ? id : "";
+
+    public void SetTheme(string id) => Set("theme", JsonValue.Create(id));
+
     public void SetWallpaper(string file) => Set("wallpaper", JsonValue.Create(file));
 
     public void SetLockAfterMinutes(int minutes) => Set("lockAfterMinutes", JsonValue.Create(minutes));
 
-    /// <summary>Меняет одну строку, остальные сохраняет. Файл заменяется целиком: половину записи никто не прочтёт.</summary>
+    /// <summary>Меняет одну строку, остальные сохраняет.</summary>
     void Set(string key, JsonNode? value)
     {
         var settings = Read();
         settings[key] = value;
+        Write(path, settings);
+    }
+
+    /// <summary>Файл заменяется целиком: половину записи никто не прочтёт.</summary>
+    public static void Write(string path, JsonObject content)
+    {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         // Если настройки лежат по ссылке, меняется сам файл, а ссылка остаётся.
         var target = Native.Stat(path).Kind == Native.Kind.Missing ? path : Native.RealPath(path);
         var temporary = target + ".new";
         using (var stream = File.Create(temporary))
         using (var writer = new Utf8JsonWriter(stream, new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
-            settings.WriteTo(writer);
+            content.WriteTo(writer);
         File.Move(temporary, target, overwrite: true);
     }
 }

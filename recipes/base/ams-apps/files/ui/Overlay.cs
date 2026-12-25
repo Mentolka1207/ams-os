@@ -20,7 +20,7 @@ sealed class Overlay : Panel
     public Overlay()
     {
         IsVisible = false;
-        Background = new SolidColorBrush(Color.Parse("#b30b1220"));
+        Background = App.Brush("Shade");
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
     }
 
@@ -63,7 +63,7 @@ sealed class Overlay : Panel
             if (input != null)
             {
                 box = new TextBox { Text = input };
-                var hint = new TextBlock { Foreground = Find("Danger"), IsVisible = false };
+                var hint = new TextBlock { Foreground = App.Brush("Danger"), IsVisible = false };
                 void Test()
                 {
                     var wrong = problem?.Invoke(box.Text ?? "");
@@ -92,8 +92,8 @@ sealed class Overlay : Panel
             Children.Add(new Border
             {
                 Child = body,
-                Background = Find("Surface"),
-                BorderBrush = Find("Line"),
+                Background = App.Brush("Surface"),
+                BorderBrush = App.Brush("Line"),
                 BorderThickness = new(1),
                 CornerRadius = new(12),
                 Padding = new(20),
@@ -135,6 +135,4 @@ sealed class Overlay : Panel
             if (neighbour != this)
                 neighbour.IsEnabled = !blocked;
     }
-
-    static IBrush? Find(string name) => (IBrush?)Application.Current!.Resources[name];
 }

@@ -4,7 +4,8 @@
 #   ci/vm.sh niri   окно с экраном входа и рабочим столом, пароль пользователя tester пишется в терминал
 #   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
-#                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки) или vmware
+#                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки),
+#                   theme (темы) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -52,7 +53,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=${2:-all}
-case $part in all | boot | desktop | power | devices | apps | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in all | boot | desktop | power | devices | apps | theme | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -164,6 +165,7 @@ click() {
     local x=$1 y=$2 command=${3:-click} w h
     read -r w h < <(as_tester niri msg --json focused-output | sed 's/.*"logical":{[^}]*"width":\([0-9]*\),"height":\([0-9]*\).*/\1 \2/')
     [ "$x" -ge 0 ] || x=$((x + w))
+    [ "$y" -ge 0 ] || y=$((y + h))
     ask $command $((x * 32767 / w)) $((y * 32767 / h))
 }
 # Перетаскивание: drag <x> <y> <x> <y> <имя снимка> [клавиша]
@@ -944,6 +946,111 @@ finish
 END
 )
 
+# Темы: выбор в «Настройках», своя тема, испорченный файл. Окна и панель меняют цвета без перезапуска.
+theme=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+config=/home/tester/.config/ams
+start() { as_tester niri msg action spawn -- "$@"; }
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+night() { wait_for shell "\"night\":\"$1\""; }
+ams_theme() { as_tester ams-theme "$@"; }
+[ ! -e $config/colors ] && night "#0b1220" && ok "без выбора работает тёмная тема, цвета niri не трогаются" || bad "без выбора: $(ls -R $config) $(shell_state)"
+start ams-files
+wait_for opened ams-files
+start ams-settings
+wait_for opened ams-settings || bad "настройки не открылись"
+sleep 1.5
+ask shot theme-dark
+for _ in 1 2 3; do ask keys tab; done
+ask keys down
+wait_for grep -q '"theme": "light"' $config/shell.json && night "#f6f8fb" && ok "светлая тема выбрана в настройках, панель сменила цвета" || bad "светлая: $(cat $config/shell.json) $(shell_state)"
+wait_for grep -q 0b62a8 $config/colors/niri.kdl && wait_for grep -q f6f8fbff $config/colors/fuzzel.ini && ok "цвета для niri и fuzzel записаны" || bad "цвета: $(ls -R $config)"
+sleep 1.5
+ask shot theme-light
+# Оба окна открыты до смены темы, фон у них теперь светлый.
+ask sees f6f8fb 20000
+ask sees 0b62a8 300
+as_tester niri validate -c /etc/niri/config.kdl 2>&1 | grep -q "config is valid" && ok "niri принимает файл с цветами" || bad "niri: $(as_tester niri validate -c /etc/niri/config.kdl 2>&1)"
+for name in network audio calendar power; do
+    as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle $name
+    wait_for layer tester ams-flyout || bad "окно $name"
+    sleep 1
+    ask shot theme-light-$name
+    ask keys esc
+    wait_for no_layer tester ams-flyout
+done
+as_tester busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications \
+    Notify susssasa{sv}i "Проверка" 0 "" "Сборка закончена" "Все пакеты на месте." 4 default "Открыть" ok "Хорошо" 0 9000 > /dev/null
+ask keys meta_l+d
+wait_for layer tester launcher
+sleep 1
+ask shot theme-light-menu
+ask keys esc
+# Экран блокировки остаётся тёмным.
+as_tester systemctl --user start ams-lock
+wait_for session_has LockedHint=yes
+sleep 1
+ask shot theme-light-lock
+type_password
+wait_for unlocked || bad "блокировка не снялась"
+
+# Своя тема: копия светлой, другой фон, сохранение.
+sleep 1
+ask keys tab
+ask keys ret
+sleep 1
+ask shot theme-name
+ask keys ctrl+a
+ask type mine
+ask keys ret
+wait_for test -s $config/themes/mine.json && wait_for grep -q '"theme": "mine"' $config/shell.json && ok "копия темы создана и выбрана" || bad "копия: $(ls -R $config)"
+sleep 1
+for _ in 1 2 3; do ask keys tab; done
+ask keys ctrl+a
+ask type 16202
+sleep 0.5
+ask shot theme-editor-error
+ask type f
+sleep 0.5
+ask shot theme-editor-contrast
+ask keys ctrl+a
+ask type ffe9c9
+ask keys shift+tab
+ask keys spc
+sleep 1
+ask shot theme-editor
+night "#f6f8fb" && ok "до сохранения тема прежняя" || bad "до сохранения: $(shell_state)"
+ask keys tab
+ask keys ret
+wait_for grep -q '"night": "#ffe9c9"' $config/themes/mine.json && night "#ffe9c9" && ok "своя тема сохранена, панель её показывает" || bad "сохранение: $(cat $config/themes/mine.json)"
+sleep 1
+ask shot theme-own
+ask sees ffe9c9 20000
+as_tester systemctl --user restart ams-shell
+sleep 1
+night "#ffe9c9" && ok "после перезапуска панели тема та же" || bad "после перезапуска: $(shell_state)"
+
+# Файл с ошибкой: тёмная тема, причина в «Настройках». Исправленный файл принимается сразу.
+cp $config/themes/mine.json /tmp/good.json
+sed -i 's/#ffe9c9/жёлтый/' $config/themes/mine.json
+night "#0b1220" && ok "вместо темы с ошибкой тёмная" || bad "тема с ошибкой: $(shell_state)"
+wait_for test ! -e $config/colors/niri.kdl || bad "цвета niri остались от темы с ошибкой"
+sleep 1
+ask shot theme-broken
+ask sees 0b1220 20000
+cat /tmp/good.json > $config/themes/mine.json
+night "#ffe9c9" && ok "исправленная тема вернулась" || bad "исправленная: $(shell_state)"
+ams_theme нет 2>&1 | grep -q "не поменялась" && grep -q '"theme": "mine"' $config/shell.json && ok "ams-theme не выбирает тему, которой нет" || bad "ams-theme: $(ams_theme нет 2>&1)"
+ams_theme | grep -q "^\* mine" && ok "ams-theme показывает список" || bad "список: $(ams_theme 2>&1)"
+ams_theme dark && night "#0b1220" && ok "ams-theme меняет тему" || bad "ams-theme dark: $(shell_state)"
+check_qml
+finish
+END
+)
+
 # run_desktop <имя журнала> <скрипт> [параметры QEMU]
 run_desktop() {
     local log=$1 script=$2
@@ -997,6 +1104,11 @@ fi
 if wants apps; then
     echo "Файловый менеджер и настройки"
     run_desktop apps "$apps"
+fi
+
+if wants theme; then
+    echo "Темы"
+    run_desktop theme "$theme"
 fi
 
 wants vmware || exit 0

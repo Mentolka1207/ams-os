@@ -10,7 +10,9 @@ sealed partial class SettingsWindow : Window
     static readonly int[] Minutes = [1, 2, 3, 5, 10, 15, 20, 30, 60, 0];
 
     readonly ShellConfig config = ShellConfig.User;
+    readonly Themes themes = Themes.User;
     List<int> choices = [];
+    List<ColorTheme> palettes = [];
     bool loading;
     string pickerFolder = "";
 
@@ -19,6 +21,16 @@ sealed partial class SettingsWindow : Window
         InitializeComponent();
         // Файл могли поправить в редакторе или в файловом менеджере.
         Activated += (_, _) => Reload();
+        App.SettingsChanged += Reload;
+        Editor.Closed += saved =>
+        {
+            Editor.IsVisible = false;
+            Page.IsVisible = true;
+            if (saved != null)
+                _ = Save(() => themes.Save(saved));
+            UpdateLayout();
+            ThemeEdit.Focus();
+        };
         Preview.Finished += broken => PreviewText.Text = broken ? "Картинка не читается" : "";
         // Высота по ширине, как у экрана.
         Frame.SizeChanged += (_, e) => { if (e.WidthChanged) Frame.Height = e.NewSize.Width * 9 / 16; };
@@ -35,7 +47,7 @@ sealed partial class SettingsWindow : Window
         {
             var (wallpaper, minutes) = config.Load();
             BrokenCard.IsVisible = false;
-            WallpaperCard.IsEnabled = LockCard.IsEnabled = true;
+            WallpaperCard.IsEnabled = LockCard.IsEnabled = ThemeCard.IsEnabled = true;
             ResetButton.IsEnabled = wallpaper != "";
             WallpaperText.Text = wallpaper == "" ? "Стандартные обои AMS" : wallpaper;
             if (wallpaper == "")
@@ -54,17 +66,36 @@ sealed partial class SettingsWindow : Window
                 LockBox.ItemsSource = choices.Select(value => value == 0 ? "Никогда" : "Через " + Names.Count(value, "минуту", "минуты", "минут")).ToList();
             }
             LockBox.SelectedIndex = choices.IndexOf(minutes);
+            ReloadThemes();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             BrokenText.Text = $"Настройки не читаются: {Native.Explain(error)}.\nПоправь файл {config.Path} или удали его.";
             BrokenCard.IsVisible = true;
-            WallpaperCard.IsEnabled = LockCard.IsEnabled = false;
+            WallpaperCard.IsEnabled = LockCard.IsEnabled = ThemeCard.IsEnabled = false;
         }
         finally
         {
             loading = false;
         }
+    }
+
+    void ReloadThemes()
+    {
+        var problems = new List<string>();
+        var (current, problem) = themes.Current();
+        var found = themes.List(problems);
+        // Прежний список не трогаем: он может быть раскрыт.
+        if (!found.Select(theme => (theme.Id, theme.Name)).SequenceEqual(palettes.Select(theme => (theme.Id, theme.Name))))
+            ThemeBox.ItemsSource = found.Select(theme => theme.Name).ToList();
+        palettes = found;
+        // Выбранная тема не читается: в поле пусто, иначе оно показало бы неправду.
+        ThemeBox.SelectedIndex = problem != null ? -1 : palettes.FindIndex(theme => theme.Id == current.Id);
+        if (problem != null)
+            problems.Insert(0, "Выбранная тема не читается, пока работает тёмная.");
+        ThemeProblem.Text = string.Join("\n", problems);
+        ThemeProblem.IsVisible = problems.Count > 0;
+        ThemeEdit.IsEnabled = ThemeDelete.IsEnabled = problem == null && themes.IsOwn(current.Id) && ThemeBox.SelectedIndex >= 0;
     }
 
     async Task Save(Action change)
@@ -75,7 +106,7 @@ sealed partial class SettingsWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            await Overlay.Tell("Настройка не сохранилась", $"{config.Path}: {Native.Explain(error)}");
+            await Overlay.Tell("Настройка не сохранилась", $"{Path.GetDirectoryName(config.Path)}: {Native.Explain(error)}");
         }
         Reload();
     }
@@ -90,6 +121,58 @@ sealed partial class SettingsWindow : Window
     }
 
     async void OnReset(object? sender, RoutedEventArgs e) => await Save(() => config.SetWallpaper(""));
+
+    // Тема
+
+    async void OnTheme(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!loading && ThemeBox.SelectedIndex >= 0)
+        {
+            var id = palettes[ThemeBox.SelectedIndex].Id;
+            await Save(() => config.SetTheme(id));
+        }
+    }
+
+    async void OnThemeCopy(object? sender, RoutedEventArgs e)
+    {
+        var from = themes.Current().Theme;
+        var answer = await Overlay.Ask("Своя тема", $"За основу возьму тему «{from.Name}». Как назвать новую?", ["Создать", "Отмена"], "Моя тема",
+            problem: name => string.IsNullOrWhiteSpace(name) ? "Нужно имя"
+                : palettes.Any(theme => theme.Name == name.Trim()) ? "Тема с таким именем уже есть" : null);
+        if (answer.Button != 0)
+            return;
+        ColorTheme? made = null;
+        await Save(() =>
+        {
+            made = themes.Copy(from, answer.Text.Trim());
+            config.SetTheme(made.Id);
+        });
+        if (made != null)
+            Edit(made);
+    }
+
+    void OnThemeEdit(object? sender, RoutedEventArgs e)
+    {
+        if (ThemeBox.SelectedIndex >= 0)
+            Edit(palettes[ThemeBox.SelectedIndex]);
+    }
+
+    void Edit(ColorTheme theme)
+    {
+        Page.IsVisible = false;
+        Editor.IsVisible = true;
+        Editor.Open(theme);
+    }
+
+    async void OnThemeDelete(object? sender, RoutedEventArgs e)
+    {
+        if (ThemeBox.SelectedIndex < 0)
+            return;
+        var theme = palettes[ThemeBox.SelectedIndex];
+        var answer = await Overlay.Ask($"Удалить тему «{theme.Name}»?", "Вернуть её будет нельзя. Вместо неё включится тёмная.", ["Удалить", "Отмена"], danger: true);
+        if (answer.Button == 0)
+            await Save(() => themes.Delete(theme.Id));
+    }
 
     // Выбор картинки
 

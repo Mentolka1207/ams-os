@@ -19,6 +19,9 @@ layout {
     background-color "transparent"
 }
 
+// Рамки в цветах темы. Файл создаёт ams-theme, когда тему выбрали в «Настройках».
+include optional=true "~/.config/ams/colors/niri.kdl"
+
 binds {
     Mod+E hotkey-overlay-title="Файлы" { spawn "ams-files"; }
     Mod+Alt+L hotkey-overlay-title="Заблокировать экран" { spawn "systemctl" "--user" "--no-block" "start" "ams-lock.service"; }

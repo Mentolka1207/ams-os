@@ -1,6 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:Ams" x:Class="Ams.App" RequestedThemeVariant="Dark">
-  <!-- Цвета те же, что у оболочки: recipes/base/ams-shell/files/shell/common/Theme.qml -->
+  <!-- Здесь тёмная тема. Другую App.Show ставит на ходу: меняет цвет у этих же кистей, и всё, что ими нарисовано, перекрашивается само. -->
   <Application.Resources>
     <SolidColorBrush x:Key="Night" Color="#0b1220" />
     <SolidColorBrush x:Key="Surface" Color="#121b2c" />
@@ -10,14 +10,14 @@
     <SolidColorBrush x:Key="Text" Color="#e8eef7" />
     <SolidColorBrush x:Key="Muted" Color="#9fb0c8" />
     <SolidColorBrush x:Key="Accent" Color="#7fc8ff" />
+    <SolidColorBrush x:Key="AccentHover" Color="#a5d8ff" />
     <SolidColorBrush x:Key="Danger" Color="#ff8b8b" />
+    <SolidColorBrush x:Key="DangerHover" Color="#ffaeae" />
+    <!-- Затемнение под вопросом -->
+    <SolidColorBrush x:Key="Shade" Color="#b30b1220" />
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme>
-      <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#4a90c8" RegionColor="#0b1220" />
-      </FluentTheme.Palettes>
-    </FluentTheme>
+    <FluentTheme />
     <Style Selector="Window">
       <Setter Property="Background" Value="{StaticResource Night}" />
       <Setter Property="Foreground" Value="{StaticResource Text}" />
@@ -47,7 +47,7 @@
       <Setter Property="Foreground" Value="{StaticResource Night}" />
     </Style>
     <Style Selector="Button.main:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#a5d8ff" />
+      <Setter Property="Background" Value="{StaticResource AccentHover}" />
       <Setter Property="Foreground" Value="{StaticResource Night}" />
     </Style>
     <Style Selector="Button.danger">
@@ -55,7 +55,7 @@
       <Setter Property="Foreground" Value="{StaticResource Night}" />
     </Style>
     <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#ffb0b0" />
+      <Setter Property="Background" Value="{StaticResource DangerHover}" />
       <Setter Property="Foreground" Value="{StaticResource Night}" />
     </Style>
     <Style Selector="Button.column">

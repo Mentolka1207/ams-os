@@ -1,0 +1,16 @@
+{
+  "name": "Светлая",
+  "base": "light",
+  "colors": {
+    "night": "#f6f8fb",
+    "surface": "#ffffff",
+    "raised": "#e3e9f2",
+    "hover": "#d3dcea",
+    "line": "#c3cede",
+    "text": "#16202f",
+    "muted": "#4c5c73",
+    "accent": "#0b62a8",
+    "warm": "#8f4a00",
+    "danger": "#b3261e"
+  }
+}

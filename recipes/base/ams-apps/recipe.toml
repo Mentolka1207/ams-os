@@ -1,6 +1,6 @@
 [package]
 name = "ams-apps"
-version = "1"
+version = "2"
 release = 1
 description = "Файловый менеджер и настройки AMS"
 license = ["MIT"]
@@ -94,7 +94,7 @@ chmod -R u+w app
 cd app
 echo '<configuration><packageSources><clear /><add key="ams" value=".." /></packageSources></configuration>' > nuget.config
 # Копирование, перенос и корзина проверяются на настоящих файлах, второй диск здесь /dev/shm.
-dotnet run --project tests -- /dev/shm
+dotnet run --project tests -- /dev/shm themes
 
 dotnet publish ams-apps.csproj "${options[@]}" -c Release -o "$srcdir/out" \
     -p:CppCompilerAndLinker="$TARGET-gcc" -p:ObjCopyName="$TARGET-objcopy" -p:SysRoot=/sysroot
@@ -102,10 +102,11 @@ install -Dm755 "$srcdir/out/ams-apps" "$pkgdir/usr/lib/$name/ams-apps"
 # Обёртка HarfBuzzSharp вызывает обычный HarfBuzz, только под своим именем.
 ln -s ../libharfbuzz.so.0 "$pkgdir/usr/lib/$name/libHarfBuzzSharp.so"
 install -d "$pkgdir/usr/bin"
-for program in files settings; do
+for program in files settings theme; do
     printf '#!/usr/bin/bash\nexec /usr/lib/%s/ams-apps %s "$@"\n' "$name" "$program" > "$pkgdir/usr/bin/ams-$program"
     chmod 755 "$pkgdir/usr/bin/ams-$program"
 done
+install -Dm644 -t "$pkgdir/usr/share/ams/themes" themes/*.json
 install -Dm644 -t "$pkgdir/usr/share/applications" ams-files.desktop ams-settings.desktop
 install -Dm644 -t "$pkgdir/usr/share/licenses/$name" licenses/NOTICE \
     "$NUGET_PACKAGES"/microsoft.netcore.app.runtime.nativeaot.linux-x64/*/THIRD-PARTY-NOTICES.TXT
