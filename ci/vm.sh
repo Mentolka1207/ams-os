@@ -5,7 +5,8 @@
 #   ci/vm.sh test   автотест: система, рабочий стол и устройства VMware. Одну часть запускает
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
 #                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки),
-#                   theme (темы) или vmware
+#                   theme (темы), panel (пространства, история уведомлений, трей),
+#                   screens (два экрана) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -53,7 +54,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=${2:-all}
-case $part in all | boot | desktop | power | devices | apps | theme | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in all | boot | desktop | power | devices | apps | theme | panel | screens | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -188,7 +189,7 @@ lock_log() {
 lock_pid() { as_tester systemctl --user show ams-lock --property=MainPID --value; }
 check_qml() {
     local complaints
-    complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader|binding loop' | grep -v 'нет.jpg' | sort -u | head -n 20)
+    complaints=$(journalctl --no-pager -b -o cat _COMM=quickshell | grep -iE 'TypeError|ReferenceError|is not a type|Unable to assign|Cannot|shader|binding loop' | grep -v 'нет.jpg\|нет-такого' | sort -u | head -n 20)
     [ -z "$complaints" ] && ok "оболочка работает без ошибок QML" || bad "ошибки QML: $complaints"
 }
 greeter_uid=$(id -u greeter)
@@ -989,11 +990,17 @@ wait_for layer tester launcher
 sleep 1
 ask shot theme-light-menu
 ask keys esc
+# Большой экран, около 1280 на 800, как у ноутбука: снимки обеих тем и редактор с закреплённым образцом.
+output=$(as_tester niri msg --json focused-output | grep -o '"name":"[^"]*"' | head -n 1 | cut -d'"' -f4)
+big() { as_tester niri msg output "$output" custom-mode 1280x800@60; as_tester niri msg output "$output" scale 1; sleep 1.5; }
+small() { as_tester niri msg output "$output" mode auto; as_tester niri msg output "$output" scale auto; sleep 1.5; }
 # Экран блокировки остаётся тёмным.
 as_tester systemctl --user start ams-lock
 wait_for session_has LockedHint=yes
 sleep 1
 ask shot theme-light-lock
+# Рамка поля пароля тёмной темы.
+ask sees 7fc8ff 600
 type_password
 wait_for unlocked || bad "блокировка не снялась"
 
@@ -1022,13 +1029,18 @@ ask keys shift+tab
 ask keys spc
 sleep 1
 ask shot theme-editor
+big
+as_tester niri msg outputs | grep -q "Logical size: 1280x800" && ok "экран 1280 на 800" || bad "размер экрана: $(as_tester niri msg outputs)"
+ask shot theme-editor-big
+small
+ask shot theme-editor-small
 night "#f6f8fb" && ok "до сохранения тема прежняя" || bad "до сохранения: $(shell_state)"
 ask keys tab
 ask keys ret
 wait_for grep -q '"night": "#ffe9c9"' $config/themes/mine.json && night "#ffe9c9" && ok "своя тема сохранена, панель её показывает" || bad "сохранение: $(cat $config/themes/mine.json)"
 sleep 1
 ask shot theme-own
-ask sees ffe9c9 20000
+ask sees ffe9c9 12000
 as_tester systemctl --user restart ams-shell
 sleep 1
 night "#ffe9c9" && ok "после перезапуска панели тема та же" || bad "после перезапуска: $(shell_state)"
@@ -1040,12 +1052,268 @@ night "#0b1220" && ok "вместо темы с ошибкой тёмная" || 
 wait_for test ! -e $config/colors/niri.kdl || bad "цвета niri остались от темы с ошибкой"
 sleep 1
 ask shot theme-broken
-ask sees 0b1220 20000
+ask sees 0b1220 12000
 cat /tmp/good.json > $config/themes/mine.json
 night "#ffe9c9" && ok "исправленная тема вернулась" || bad "исправленная: $(shell_state)"
 ams_theme нет 2>&1 | grep -q "не поменялась" && grep -q '"theme": "mine"' $config/shell.json && ok "ams-theme не выбирает тему, которой нет" || bad "ams-theme: $(ams_theme нет 2>&1)"
 ams_theme | grep -q "^\* mine" && ok "ams-theme показывает список" || bad "список: $(ams_theme 2>&1)"
 ams_theme dark && night "#0b1220" && ok "ams-theme меняет тему" || bad "ams-theme dark: $(shell_state)"
+# Снимки рабочего стола в обеих темах.
+big
+as_tester mkdir -p /home/tester/{Документы,Загрузки,Картинки,Музыка}
+as_tester niri msg action focus-column-left
+for id in dark light; do
+    ams_theme $id
+    sleep 1.5
+    ask shot desk-$id
+    as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle calendar
+    sleep 1
+    ask shot desk-$id-calendar
+    ask keys esc
+    ask keys meta_l+d
+    sleep 1
+    ask shot desk-$id-menu
+    ask keys esc
+done
+check_qml
+finish
+END
+)
+
+# Рабочие пространства, история уведомлений и трей. Значок в трее даёт recipes/toolchain/test-tray.
+panel=$(cat <<'END'
+install -d /usr/share/icons/hicolor/scalable/apps /run/icons
+square() { echo "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#$1' d='M0 0h24v24H0z'/></svg>" > "$2"; }
+square d400d4 /usr/share/icons/hicolor/scalable/apps/ams-test.svg
+square d4d400 /run/icons/ams-own.svg
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+workspaces() { shell "\"workspaces\":\[\"Virtual-1: $1\""; }
+scroll() {
+    local w h
+    read -r w h < <(as_tester niri msg --json focused-output | sed 's/.*"logical":{[^}]*"width":\([0-9]*\),"height":\([0-9]*\).*/\1 \2/')
+    local x=$1; [ "$x" -ge 0 ] || x=$((x + w))
+    ask scroll $((x * 32767 / w)) $(($2 * 32767 / h)) $3
+}
+foot() { as_tester niri msg action spawn -- foot -a "$1"; wait_for eval "as_tester niri msg windows | grep -q 'App ID: \"$1\"'" || bad "нет окна $1"; }
+
+wait_for workspaces '\[1\]' && ok "пространства на панели" || bad "пространства: $(shell_state)"
+foot first
+wait_for workspaces '\[1\] 2' && ok "под окном появилось пустое пространство" || bad "пространства: $(shell_state)"
+click 54 18
+wait_for workspaces '1 \[2\]' && ok "щелчок открывает пространство" || bad "щелчок: $(shell_state)"
+foot second
+wait_for workspaces '1 \[2\] 3' || bad "третье пространство: $(shell_state)"
+scroll 54 18 up
+wait_for workspaces '\[1\] 2 3' && ok "колесо вверх: предыдущее" || bad "колесо вверх: $(shell_state)"
+scroll 54 18 up
+sleep 1
+workspaces '\[1\] 2 3' && ok "дальше первого колесо не идёт" || bad "колесо на краю: $(shell_state)"
+scroll 54 18 down
+wait_for workspaces '1 \[2\] 3' && ok "колесо вниз: следующее" || bad "колесо вниз: $(shell_state)"
+ask keys meta_l+1
+wait_for workspaces '\[1\] 2 3' && ok "Win+1 видно на панели" || bad "Win+1: $(shell_state)"
+second=$(as_tester niri msg --json windows | grep -o '"id":[0-9]*,"title":[^}]*"app_id":"second"' | sed 's/"id":\([0-9]*\).*/\1/')
+as_tester niri msg action set-window-urgent --id "$second"
+wait_for workspaces '\[1\] 2! 3' && ok "срочное окно отмечает пространство" || bad "срочное: $second $(shell_state)"
+sleep 1
+ask shot panel-workspaces
+ask sees ffb86b 200
+click 54 18
+wait_for workspaces '1 \[2\] 3' && ok "отметка снимается, когда пространство открыли" || bad "отметка: $(shell_state)"
+
+# История уведомлений.
+history=/run/user/$(id -u tester)/ams/notifications.json
+# notify <какое заменить> <заголовок> <текст> <время> [число подсказок и сами подсказки]
+notify() {
+    as_tester busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications \
+        Notify susssasa{sv}i "Проверка" "$1" "" "$2" "$3" 2 ok "Хорошо" "${@:5}" "$4" | cut -d' ' -f2
+}
+unread() { shell "\"unread\":$1[,}]"; }
+first=$(notify 0 "Первое" "Текст первого" 60000 0)
+wait_for unread 1 && ok "непрочитанное посчитано" || bad "непрочитанное: $(shell_state)"
+notify "$first" "Первое исправлено" "Новый текст" 60000 0 > /dev/null
+wait_for shell '"history":\["Проверка|Первое исправлено|Новый текст"\]' && unread 1 && ok "изменённое уведомление осталось одной записью" || bad "замена: $(shell_state)"
+notify 0 "Мимолётное" "" 2000 1 transient b true > /dev/null
+notify 0 "Второе" "Закроется само" 1500 0 > /dev/null
+wait_for unread 2 && sleep 3 && ! shell Мимолётное && ok "transient в историю не попадает" || bad "transient: $(shell_state)"
+ask shot panel-bell
+click -257 18
+wait_for layer tester ams-flyout && wait_for unread 0 && ok "колокольчик открывает историю, непрочитанных нет" || bad "история: $(shell_state)"
+wait_for no_layer tester ams-notifications && ok "карточки не закрывают историю" || bad "карточки поверх истории"
+sleep 1
+ask shot panel-history
+ask keys esc
+wait_for layer tester ams-notifications && ok "незакрытое уведомление вернулось" || bad "карточка пропала"
+[ "$(stat -c '%U %a' "$(dirname $history)")" = "tester 700" ] && grep -q "Второе" $history && ok "история в памяти, только для владельца" || bad "файл: $(ls -la "$(dirname $history)")"
+as_tester systemctl --user restart ams-shell
+wait_for layer tester ams-panel
+wait_for shell '"history":\["Проверка|Второе|Закроется само","Проверка|Первое исправлено|Новый текст"\]' && ok "история пережила перезапуск панели" || bad "после перезапуска: $(shell_state)"
+sleep 1
+click -257 18
+wait_for layer tester ams-flyout
+sleep 1
+# Крестик первой записи: окно в 8 от края, поле 16, крестик 30 на 28 в 4 от угла.
+click -43 119
+wait_for shell '"history":\["Проверка|Первое исправлено|Новый текст"\]' && ok "одна запись удаляется" || { ask shot panel-history-remove; bad "удаление: $(shell_state)"; }
+click -75 74
+wait_for shell '"history":\[\]' && ok "«Очистить всё»" || { ask shot panel-history-clear; bad "очистка: $(shell_state)"; }
+sleep 1
+ask shot panel-history-empty
+ask keys esc
+for i in $(seq 1 103); do notify 0 "Номер $i" "" 1000 0; done > /dev/null
+wait_for shell '"history":\["Проверка|Номер 103|"' && [ "$(shell_state | grep -o 'Номер' | wc -l)" = 100 ] && ok "хранятся последние 100" || bad "записей $(shell_state | grep -o 'Номер' | wc -l)"
+click -262 18
+wait_for layer tester ams-flyout
+sleep 1
+ask shot panel-history-full
+click -262 74
+ask keys esc
+sleep 1
+
+# Трей.
+tray=/run/tray
+mkdir -p $tray
+tar -C $tray -xf /dev/disk/by-id/virtio-test-devices || bad "нет диска с test-tray"
+spawn_tray() { as_tester bash -c "setsid $tray/test-tray $* >> /tmp/$1.log 2>&1 &"; }
+heard() { wait_for grep -qx "$1 $2" /tmp/$1.log; }
+spawn_tray green
+wait_for shell '"tray":\["green"\]' && ok "значок появился в трее" || bad "трей: $(shell_state) $(cat /tmp/green.log)"
+sleep 1
+ask sees 00aa55 250
+ask shot panel-tray
+click -293 18
+heard green Activate && ok "левая кнопка открывает программу" || bad "Activate: $(cat /tmp/green.log)"
+click -293 18 mclick
+heard green SecondaryActivate && ok "средняя кнопка" || bad "SecondaryActivate: $(cat /tmp/green.log)"
+scroll -293 18 up
+heard green "Scroll + vertical" && ok "колесо получает программа" || bad "Scroll: $(cat /tmp/green.log)"
+name=$(as_tester busctl --user list | grep -o 'org.kde.StatusNotifierItem-[0-9]*-1' | head -n 1)
+as_tester busctl --user call "$name" /StatusNotifierItem org.kde.StatusNotifierItem Change
+sleep 1
+ask sees aa00ff 200
+ask shot panel-tray-changed
+click -293 18 rclick
+wait_for shell '"trayMenu":1' && wait_for layer tester ams-flyout && ok "правая кнопка открывает меню" || bad "меню: $(shell_state)"
+sleep 1
+ask shot panel-tray-menu
+# Строки меню: 32 на пункт, 9 на черту. «Режим» третий.
+click -293 $((44 + 16 + 14 + 10 + 32 + 9 + 16))
+wait_for shell '"trayMenu":2' && ok "вложенное меню открывается" || bad "вложенное меню: $(shell_state)"
+sleep 1
+ask shot panel-tray-submenu
+click -293 $((44 + 16 + 14 + 10 + 36 + 10 + 32 + 16))
+heard green "menu 32" && wait_for no_layer tester ams-flyout && ok "пункт вложенного меню выбран" || bad "пункт: $(cat /tmp/green.log)"
+click -293 18 rclick
+wait_for shell '"trayMenu":1'
+sleep 1
+pkill -KILL -f "test-tray green"
+wait_for shell '"tray":\[\]' && wait_for no_layer tester ams-flyout && ok "упавшая программа убрала значок и меню" || bad "после падения: $(shell_state)"
+spawn_tray named ams-test
+wait_for shell '"tray":\["named"\]'
+sleep 1
+ask sees d400d4 200
+pkill -f "test-tray named"
+wait_for shell '"tray":\[\]'
+spawn_tray own ams-own /run/icons
+wait_for shell '"tray":\["own"\]'
+sleep 1
+ask sees d4d400 200
+pkill -f "test-tray own"
+wait_for shell '"tray":\[\]'
+spawn_tray stray нет-такого /run/icons
+wait_for shell '"tray":\["stray"\]'
+sleep 1
+ask shot panel-tray-letter
+pkill -f "test-tray stray"
+wait_for shell '"tray":\[\]'
+spawn_tray lost нет-такого-значка
+wait_for shell '"tray":\["lost"\]'
+for i in 2 3 4 5 6 7 8; do spawn_tray "app$i"; done
+eight() { [ "$(shell_state | grep -o '"tray":\[[^]]*\]' | tr ',' '\n' | wc -l)" = 8 ]; }
+wait_for eight && ok "восемь значков" || bad "трей: $(shell_state)"
+sleep 1
+ask shot panel-tray-many
+click -297 18
+wait_for layer tester ams-flyout && ok "лишние значки под стрелкой" || bad "стрелка: $(shell_state)"
+sleep 1
+ask shot panel-tray-more
+ask keys esc
+# На обычном экране помещаются шесть, остальные два под стрелкой, и меню у них тоже открывается.
+output=$(as_tester niri msg --json focused-output | grep -o '"name":"[^"]*"' | head -n 1 | cut -d'"' -f4)
+as_tester niri msg output "$output" custom-mode 1280x800@60
+as_tester niri msg output "$output" scale 1
+sleep 2
+as_tester niri msg outputs | grep -q "Logical size: 1280x800" && ok "экран 1280 на 800" || bad "размер экрана: $(as_tester niri msg outputs)"
+ask shot panel-wide
+# Шесть зелёных значков, три дали бы около 300 точек: окно QEMU сжимает большой экран.
+ask sees 00aa55 500
+click -297 18
+wait_for layer tester ams-flyout || bad "стрелка на широком экране"
+sleep 1
+ask shot panel-wide-more
+click -373 74 rclick
+wait_for shell '"trayMenu":1' && ok "меню значка под стрелкой" || bad "меню под стрелкой: $(shell_state)"
+sleep 1
+ask shot panel-wide-menu
+ask keys esc
+wait_for no_layer tester ams-flyout
+as_tester niri msg output "$output" mode auto
+as_tester niri msg output "$output" scale auto
+sleep 1
+pkill -f test-tray
+wait_for shell '"tray":\[\]' || bad "значки остались: $(shell_state)"
+
+# Новый сеанс начинается с пустой истории, даже если пользователь остался в системе.
+notify 0 "Старый сеанс" "" 60000 0 > /dev/null
+wait_for grep -q "Старый сеанс" $history || bad "нет записи перед выходом"
+loginctl enable-linger tester
+check_qml
+rm -f /run/user/$greeter_uid/ams-greeter-ready
+as_tester niri msg action quit --skip-confirmation 2> /dev/null
+greeter_ready && type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "второй вход"
+rewritten() { grep -q '"entries":\[\]' $history && ! grep -q "Старый сеанс" $history; }
+wait_for shell '"history":\[\]' && wait_for rewritten && ok "после выхода история пуста" || bad "после выхода: $(shell_state)"
+finish
+END
+)
+
+# Два экрана рядом: у каждого своя панель и свои пространства.
+screens=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+both() { shell "\"workspaces\":\[\"Virtual-1: $1\",\"Virtual-2: $2\"\]"; }
+wait_for both '\[1\]' '\[1\]' && ok "панель на обоих экранах, пространства раздельно" || bad "два экрана: $(shell_state)"
+# Мышь ходит по обоим экранам сразу. on <экран> <x> <y> [команда]
+on() {
+    local x=$2 left total height
+    left=$(as_tester niri msg outputs | grep -A20 "($1)" | sed -n 's/.*Logical position: \([0-9]*\),.*/\1/p' | head -n 1)
+    total=$(as_tester niri msg outputs | sed -n 's/.*Logical size: \([0-9]*\)x.*/\1/p' | awk '{ s += $1 } END { print s }')
+    height=$(as_tester niri msg outputs | sed -n 's/.*Logical size: [0-9]*x\([0-9]*\).*/\1/p' | sort -n | tail -n 1)
+    ask ${4:-click} $(((left + x) * 32767 / total)) $(($3 * 32767 / height))
+}
+as_tester niri msg action focus-monitor Virtual-2
+as_tester niri msg action spawn -- foot
+wait_for both '\[1\]' '\[1\] 2' && ok "окно на втором экране не меняет первый" || bad "окно: $(shell_state)"
+on Virtual-2 54 18
+wait_for both '\[1\]' '1 \[2\]' && ok "щелчок на втором экране переключает только его" || bad "щелчок: $(shell_state)"
+ask keys meta_l+1
+wait_for both '\[1\]' '\[1\] 2' && ok "Win+1 на втором экране" || bad "Win+1: $(shell_state)"
+# История открывается на том экране, где нажали.
+as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle notifications
+wait_for layer tester ams-flyout && ok "окно панели открыто на одном экране" || bad "окно панели"
+[ "$(as_tester niri msg layers | grep -c 'Namespace: "ams-flyout"')" = 1 ] || bad "окон: $(as_tester niri msg layers)"
+ask keys esc
+card=$(ls -d /sys/class/drm/card*-Virtual-2 | head -n 1)
+echo off > "$card/status"; udevadm trigger --subsystem-match=drm
+wait_for shell '"workspaces":\["Virtual-1: [^,]*"\]' && layer tester ams-panel && ok "экран отключили, его окна перешли на первый: $(shell_state | grep -o '"workspaces":[^]]*')" || bad "отключение: $(shell_state)"
+echo on > "$card/status"; udevadm trigger --subsystem-match=drm
+wait_for shell 'Virtual-2: ' && ok "экран вернулся" || bad "возврат экрана: $(shell_state)"
 check_qml
 finish
 END
@@ -1104,6 +1372,23 @@ fi
 if wants apps; then
     echo "Файловый менеджер и настройки"
     run_desktop apps "$apps"
+fi
+
+if wants panel; then
+    echo "Пространства, история уведомлений, трей"
+    cargo build --quiet --locked --release --manifest-path tools/forge/Cargo.toml
+    tools/forge/target/release/forge build test-tray > /dev/null
+    package=$(ls -t "out/bootstrap/$(uname -m)"/test-tray-[0-9]*.pkg.tar.zst | head -n 1)
+    mkdir "$tmp/tray"
+    bsdtar -xf "$package" -C "$tmp/tray" --strip-components 3 tools/share/test-tray
+    tar -C "$tmp/tray" -cf "$tmp/tray.tar" .
+    run_desktop panel "$panel" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/tray.tar" \
+        -device virtio-blk-pci,drive=devices,serial=test-devices
+fi
+
+if wants screens; then
+    echo "Два экрана"
+    run_desktop screens "$screens" -global virtio-vga-gl.max_outputs=2
 fi
 
 if wants theme; then

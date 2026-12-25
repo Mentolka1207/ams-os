@@ -12,6 +12,9 @@
   drag 1 2 3 4 имя ctrl
                       перетащить из точки 1 2 в 3 4 с этой клавишей или «-», перед отпусканием снимок
   rclick 16000 900    щелчок правой кнопкой
+  mclick 16000 900    щелчок средней кнопкой
+  scroll 16000 900 down
+                      один шаг колеса мыши вниз или вверх (up)
   shot имя            снимок в out/logs/<имя>.png
   sees ff8b8b 200     на экране не меньше 200 точек этого цвета
   colors 1000         на экране не меньше 1000 разных цветов, то есть картинка, а не ровный фон
@@ -150,6 +153,11 @@ def main():
                 qmp.drag(*map(int, points), key=None if key == "-" else key, shot=lambda: screenshot(framebuffer, f"{folder}/{name}.png"))
             elif command == "rclick":
                 qmp.click(*map(int, argument.split()), button="right")
+            elif command == "mclick":
+                qmp.click(*map(int, argument.split()), button="middle")
+            elif command == "scroll":
+                x, y, way = argument.split()
+                qmp.click(int(x), int(y), button="wheel-" + way)
             elif command == "shot":
                 screenshot(framebuffer, f"{folder}/{argument}.png")
             elif command == "sees":
