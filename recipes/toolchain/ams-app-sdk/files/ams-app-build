@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# Собирает программу AMS на C# и Avalonia. Вызывается из рецепта, см. «Своя программа для магазина» в README.
+# ams-app-build [параметры проверок]
+#
+# Из $filesdir берутся core/ (без окон, проверяется), ui/ (окна и Program.cs), tests/ (если есть) и *.desktop.
+# Общий код приходит из ams-app-sdk. Программа ставится как /usr/bin/<имя пакета>.
+set -euo pipefail
+sdk=/tools/share/ams-app
+
+# Без имени пользователя NuGet зависает, а в песочнице forge этого файла нет.
+echo 'root:x:0:0::/build:/usr/bin/bash' > /etc/passwd
+# MSBuild принял бы эти переменные за свойства проекта.
+export -n name version
+export DOTNET_CLI_HOME=$srcdir/home NUGET_PACKAGES=$srcdir/nuget DOTNET_NOLOGO=1
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+# Сети в сборке нет, список отозванных подписей не скачать. Файлы уже сверил forge по sha256.
+export DOTNET_NUGET_SIGNATURE_VERIFICATION=false
+
+cp -r "$filesdir" "$srcdir/app"
+chmod -R u+w "$srcdir/app"
+cp -r "$sdk/sdk" "$srcdir/app/sdk"
+cd "$srcdir/app"
+mv sdk/App.csproj App.csproj
+echo "<configuration><packageSources><clear /><add key=\"ams\" value=\"$sdk/nuget\" /></packageSources></configuration>" > nuget.config
+if [ -d tests ]; then
+    mv sdk/tests/* tests/
+    dotnet run --project tests -- "$@"
+fi
+rm -rf sdk/tests
+
+dotnet publish App.csproj --nologo -nodeReuse:false -p:UseSharedCompilation=false -c Release -o "$srcdir/out" \
+    -p:AssemblyName="$name" -p:CppCompilerAndLinker="$TARGET-gcc" -p:ObjCopyName="$TARGET-objcopy" -p:SysRoot=/sysroot
+install -Dm755 "$srcdir/out/$name" "$pkgdir/usr/lib/$name/$name"
+# Обёртка HarfBuzzSharp вызывает обычный HarfBuzz, только под своим именем.
+ln -s ../libharfbuzz.so.0 "$pkgdir/usr/lib/$name/libHarfBuzzSharp.so"
+if [ -e "$name.desktop" ]; then
+    install -d "$pkgdir/usr/bin"
+    printf '#!/usr/bin/bash\nexec /usr/lib/%s/%s "$@"\n' "$name" "$name" > "$pkgdir/usr/bin/$name"
+    chmod 755 "$pkgdir/usr/bin/$name"
+fi
+install -Dm644 -t "$pkgdir/usr/share/applications" ./*.desktop
+install -Dm644 -t "$pkgdir/usr/share/licenses/$name" "$sdk/NOTICE" \
+    "$NUGET_PACKAGES"/microsoft.netcore.app.runtime.nativeaot.linux-x64/*/THIRD-PARTY-NOTICES.TXT
