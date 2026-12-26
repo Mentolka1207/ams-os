@@ -18,19 +18,28 @@ mkdir -p out/cache "$keys"
 cp -a --update=none "$from/out/cache/." out/cache/
 
 pending=$("$forge" pending)
-count=0
+copied=()
 while IFS=$'\t' read -r name file; do
     [ -n "$name" ] && [ -f "$from/$file" ] && [ -f "$from/$keys/$name" ] || continue
     mkdir -p "${file%/*}"
     # Отпечаток последним: прерванное копирование не выдаст себя за готовый пакет.
-    rm -f "$keys/$name"
+    rm -f "$keys/$name" "$file.sig"
     cp -a "$from/$file" "$file"
     cp -a "$from/$keys/$name" "$keys/$name"
-    count=$((count + 1))
+    copied+=("$name")
+done <<< "$pending"
+
+# Собранное по другому рецепту не оставляем: forge repo подписал бы и его, например ams-keyring с чужим ключом.
+count=${#copied[@]}
+pending=$("$forge" pending)
+while IFS=$'\t' read -r name file; do
+    [[ -n $name && " ${copied[*]} " = *" $name "* ]] || continue
+    rm -f "$keys/$name" "$file"
+    count=$((count - 1))
 done <<< "$pending"
 
 echo "Перенесено пакетов: $count"
-left=$("$forge" pending | cut -f1)
+left=$(cut -f1 <<< "$pending")
 if [ -z "$left" ]; then
     echo "Собирать нечего."
 else
