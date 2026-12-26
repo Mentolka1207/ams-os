@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# Запускает программы Windows. Сама Wine лежит в /usr/lib/wine, здесь к ней добавляются DXVK и VKD3D-Proton:
+# с ними Direct3D работает через Vulkan. Нет видеокарты с Vulkan 1.3, значит, работает Direct3D самой Wine через OpenGL.
+#   wine программа.exe [параметры]
+#   wine                 папка с дисками Windows
+# Диск C: и настройки лежат в ~/.wine, другую папку задаёт WINEPREFIX. AMS_WINE_D3D=wine выключает DXVK.
+set -euo pipefail
+name=${0##*/}
+loader=/usr/lib/wine/x86_64-unix/wine
+prefix=${WINEPREFIX:-$HOME/.wine}
+case ${1:-} in
+    --version | --help | -h) exec -a "$name" "$loader" "$@" ;;
+    "") [ "$name" != wine ] || set -- explorer ;;
+esac
+
+# Новая папка создаётся целиком до первой программы, чтобы Wine не вернула свои библиотеки на место наших.
+if [ ! -e "$prefix/system.reg" ]; then
+    mkdir -p "$prefix"
+    exec 9> "$prefix/.ams-lock"
+    flock 9
+    [ -e "$prefix/system.reg" ] || { WINEDEBUG=${WINEDEBUG:--all} "$loader" wineboot --init 9>&- && /usr/bin/wineserver --wait 9>&-; }
+    exec 9>&-
+fi
+
+# has_vulkan: ответ запоминается до выхода из сеанса.
+has_vulkan() {
+    local mark=${XDG_RUNTIME_DIR:-/tmp}/ams-wine-vulkan answer
+    if [ -O "$mark" ]; then answer=$(< "$mark"); else
+        answer=$(vulkaninfo --summary 2> /dev/null | awk '/apiVersion/ { split($3, v, "."); if (v[1] > 1 || v[2] >= 3) found = 1 } END { print found ? "yes" : "no" }')
+        echo "$answer" > "$mark"
+    fi
+    [ "$answer" = yes ]
+}
+
+dlls=d3d8,d3d9,d3d10core,d3d11,dxgi,d3d12,d3d12core
+windows=$prefix/drive_c/windows
+if [ "${AMS_WINE_D3D:-}" != wine ] && [ -d "$windows/syswow64" ] && has_vulkan; then
+    for pack in dxvk vkd3d-proton; do
+        for file in "/usr/lib/$pack"/x64/*.dll; do
+            file=${file##*/}
+            cmp -s "/usr/lib/$pack/x64/$file" "$windows/system32/$file" || install -m644 "/usr/lib/$pack/x64/$file" "$windows/system32/$file"
+            cmp -s "/usr/lib/$pack/x32/$file" "$windows/syswow64/$file" || install -m644 "/usr/lib/$pack/x32/$file" "$windows/syswow64/$file"
+        done
+    done
+    order=n,b
+else
+    order=b
+fi
+# Выбор человека сильнее нашего: Wine берёт последнюю строку для каждой библиотеки.
+export WINEDLLOVERRIDES="$dlls=$order${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+export DXVK_LOG_PATH=${DXVK_LOG_PATH:-none}
+exec -a "$name" "$loader" "$@"

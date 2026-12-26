@@ -1,0 +1,28 @@
+[package]
+name = "vkd3d-proton"
+version = "3.2"
+release = 1
+description = "Direct3D 12 через Vulkan"
+url = "https://github.com/HansKristian-Work/vkd3d-proton"
+license = ["LGPL-2.1-or-later"]
+arch = "any"
+depends = ["ams-release>=0.15"]
+
+# Готовые файлы авторов, как и у dxvk.
+[[source]]
+url = "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.2/vkd3d-proton-3.2.tar.zst"
+sha256 = "48c7bec7ce0846d045d97998a66a9d1a34bc7643ef6dae75a3cb81e810d08d9b"
+
+# Исходники к ним: этого требует LGPL, сборка их не трогает.
+[[source]]
+git = "https://github.com/HansKristian-Work/vkd3d-proton"
+tag = "v3.2"
+commit = "16ff748bd71a8662ac993fdf66f79370357608c4"
+
+[build]
+script = '''
+install -d "$pkgdir/usr/lib/$name"
+cp -r "$name-$version"/x64 "$pkgdir/usr/lib/$name/x64"
+cp -r "$name-$version"/x86 "$pkgdir/usr/lib/$name/x32"
+find "$pkgdir/usr/lib/$name" -type f -exec chmod 644 {} +
+'''

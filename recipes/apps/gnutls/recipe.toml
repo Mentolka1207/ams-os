@@ -1,0 +1,25 @@
+[package]
+name = "gnutls"
+version = "3.8.14"
+release = 1
+description = "Защищённые соединения для программ Windows"
+url = "https://www.gnutls.org/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "ams-release>=0.15", "ca-certificates", "gmp", "libtasn1", "nettle", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz"
+sha256 = "7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --with-included-unistring --without-p11-kit \
+    --without-idn --without-tpm --without-tpm2 --without-brotli --without-zstd --disable-cxx --disable-doc --disable-tools \
+    --disable-tests --disable-nls --disable-guile --disable-libdane \
+    --with-default-trust-store-file=/etc/ssl/certs/ca-certificates.crt
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir"/usr/lib/*.la "$pkgdir"/usr/share/info
+'''

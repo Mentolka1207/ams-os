@@ -1,0 +1,21 @@
+[package]
+name = "dxvk"
+version = "3.2.1"
+release = 1
+description = "Direct3D 8, 9, 10 и 11 через Vulkan"
+url = "https://github.com/doitsujin/dxvk"
+license = ["Zlib"]
+arch = "any"
+depends = ["ams-release>=0.15"]
+
+# Готовые файлы авторов: это программы Windows, для игр важно, что они те же, что у всех.
+[[source]]
+url = "https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz"
+sha256 = "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c"
+
+[build]
+script = '''
+install -d "$pkgdir/usr/lib/$name"
+cp -r "$name-$version"/x64 "$name-$version"/x32 "$pkgdir/usr/lib/$name/"
+find "$pkgdir/usr/lib/$name" -type f -exec chmod 644 {} +
+'''

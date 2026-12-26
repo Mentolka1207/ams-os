@@ -1,0 +1,24 @@
+[package]
+name = "gmp"
+version = "6.3.0"
+release = 1
+description = "Арифметика больших чисел"
+url = "https://gmplib.org/"
+license = ["LGPL-3.0-or-later", "GPL-2.0-or-later"]
+depends = ["glibc", "ams-release>=0.15"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz"
+sha256 = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+
+[build]
+script = '''
+cd "$name-$version"
+# --enable-fat: код под каждый процессор внутри библиотеки, иначе она запомнила бы процессор сборщика.
+# Проверка компилятора в configure написана на старом C.
+CFLAGS="$CFLAGS -std=gnu17" ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --enable-fat
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir"/usr/lib/*.la "$pkgdir"/usr/share/info
+'''

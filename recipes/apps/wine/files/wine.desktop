@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Windows programs
+Name[ru]=Программы Windows
+Comment=Drives and programs of Wine
+Comment[ru]=Диски и программы Wine
+Exec=wine
+Icon=wine
+Categories=System;
+Keywords=wine;windows;exe;игры;
+StartupNotify=true

@@ -1,0 +1,23 @@
+[package]
+name = "nettle"
+version = "3.10.2"
+release = 1
+description = "Шифрование для GnuTLS"
+url = "https://www.lysator.liu.se/~nisse/nettle/"
+license = ["LGPL-3.0-or-later", "GPL-2.0-or-later"]
+depends = ["glibc", "ams-release>=0.15", "gmp"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz"
+sha256 = "fe9ff51cb1f2abb5e65a6b8c10a92da0ab5ab6eaf26e7fc2b675c45f1fb519b5"
+
+[build]
+script = '''
+cd "$name-$version"
+./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --libdir=/usr/lib --enable-fat --disable-documentation --disable-openssl
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+rm -rf "$pkgdir"/usr/lib/*.la "$pkgdir"/usr/share/info
+rm -rf "$pkgdir"/usr/bin
+'''

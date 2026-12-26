@@ -1,0 +1,66 @@
+[package]
+name = "mingw"
+version = "16.2.0"
+release = 1
+description = "Компилятор программ Windows: им собирается половина Wine"
+url = "https://www.mingw-w64.org/"
+license = ["GPL-3.0-or-later", "ZPL-2.1"]
+bootstrap = true
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz"
+sha256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz"
+sha256 = "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e"
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz"
+sha256 = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz"
+sha256 = "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01"
+
+[[source]]
+url = "https://ftp.gnu.org/gnu/mpc/mpc-1.4.1.tar.xz"
+sha256 = "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931"
+
+[[source]]
+url = "https://downloads.sourceforge.net/project/mingw-w64/mingw-w64/mingw-w64-release/mingw-w64-v14.0.0.tar.bz2"
+sha256 = "6eaf921d9eb987d3820b364ea9775bc19b965ec81490b6fdd716526c28e1995c"
+
+[build]
+script = '''
+for lib in gmp mpfr mpc; do
+    mv $lib-* gcc-$version/$lib
+done
+# Каждый следующий шаг пользуется тем, что поставил предыдущий.
+export PATH=$pkgdir/tools/bin:$PATH
+for target in x86_64-w64-mingw32 i686-w64-mingw32; do
+    mkdir -p build-$target/{binutils,headers,gcc,crt}
+    sys=$pkgdir/tools/$target
+    (cd build-$target/binutils && ../../binutils-*/configure --prefix=/tools --target=$target --with-sysroot=/tools/$target \
+        --disable-nls --disable-werror --disable-gprofng --disable-multilib)
+    make -C build-$target/binutils -j$JOBS MAKEINFO=true
+    make -C build-$target/binutils DESTDIR="$pkgdir" MAKEINFO=true install-strip
+    (cd build-$target/headers && ../../mingw-w64-*/mingw-w64-headers/configure --prefix="$sys" --host=$target --with-default-msvcrt=ucrt)
+    make -C build-$target/headers install
+    ln -s . "$sys/mingw"
+    # Нужен только C, стандартной библиотеки C++ здесь нет.
+    (cd build-$target/gcc && ../../gcc-$version/configure --prefix=/tools --target=$target --with-sysroot=/tools/$target \
+        --enable-languages=c --disable-shared --disable-multilib --disable-nls --disable-threads --disable-lto \
+        --disable-fixincludes --disable-libssp --disable-libgomp --disable-libatomic --disable-libquadmath)
+    make -C build-$target/gcc -j$JOBS MAKEINFO=true all-gcc
+    make -C build-$target/gcc DESTDIR="$pkgdir" MAKEINFO=true install-strip-gcc
+    lib32=--disable-lib32 lib64=--enable-lib64
+    if [ $target = i686-w64-mingw32 ]; then lib32=--enable-lib32 lib64=--disable-lib64; fi
+    (cd build-$target/crt && ../../mingw-w64-*/mingw-w64-crt/configure --prefix="$sys" --host=$target $lib32 $lib64 --with-default-msvcrt=ucrt)
+    make -C build-$target/crt -j$JOBS
+    make -C build-$target/crt install
+    make -C build-$target/gcc -j$JOBS MAKEINFO=true all-target-libgcc
+    make -C build-$target/gcc DESTDIR="$pkgdir" install-target-libgcc
+done
+rm -rf "$pkgdir/tools/share"
+'''
