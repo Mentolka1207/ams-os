@@ -284,6 +284,9 @@ sealed partial class FilesWindow : Window
             new PictureWindow(entry.Path, ((List<Entry>)List.ItemsSource!).Select(e => e.Path).Where(Pictures.Is).ToList()).Show();
         else if (Native.Stat(Native.Stat(entry.Path).Kind == Native.Kind.Link && File.Exists(entry.Path) ? Native.RealPath(entry.Path) : entry.Path).Kind != Native.Kind.File)
             await Overlay.Tell("Файл не открыть", $"«{entry.Name}»: битая ссылка или не обычный файл.");
+        else if (Path.GetExtension(entry.Name).ToLowerInvariant() is ".exe" or ".msi")
+            // Без Wine откроется её страница в магазине.
+            await (File.Exists("/usr/bin/wine") ? Start(Graphics.Tool, "start", "wine", "start", "/wait", "/unix", entry.Path) : Start("ams-store", "wine"));
         else if (await Task.Run(() => IsText(entry.Path)) is var text && text == null)
             await Overlay.Tell("Файл не открыть", $"«{entry.Name}»: нет прав на чтение.");
         else if (text == true)
