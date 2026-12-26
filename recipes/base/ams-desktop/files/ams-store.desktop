@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Магазин
+Name[en]=Store
+Comment=Поставить, обновить или удалить программу
+Exec=/usr/bin/ams-store
+Categories=System;PackageManager;

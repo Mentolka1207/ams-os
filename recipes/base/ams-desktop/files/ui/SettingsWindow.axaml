@@ -58,6 +58,18 @@
             </WrapPanel>
           </StackPanel>
         </Border>
+        <Border x:Name="GraphicsCard" Classes="card" IsVisible="False">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <local:Icon Kind="chip" Stroke="{StaticResource Accent}" />
+              <TextBlock Classes="title" Text="Графика" />
+            </StackPanel>
+            <TextBlock x:Name="GraphicsText" Classes="muted" TextWrapping="Wrap" />
+            <ComboBox x:Name="GraphicsProgram" MinWidth="240" SelectionChanged="OnGraphicsProgram" />
+            <ComboBox x:Name="GraphicsBox" MinWidth="240" SelectionChanged="OnGraphics" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Действует, когда программу открывают из меню или магазина. Уже открытую нужно закрыть и открыть снова." />
+          </StackPanel>
+        </Border>
       </StackPanel>
     </ScrollViewer>
 

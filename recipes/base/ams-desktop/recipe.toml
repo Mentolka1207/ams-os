@@ -1,0 +1,23 @@
+[package]
+name = "ams-desktop"
+version = "4"
+release = 1
+description = "Файлы, Настройки и Магазин AMS"
+license = ["MIT"]
+depends = ["glibc", "ams-graphics", "ams-store", "bash", "dejavu-fonts", "fontconfig", "harfbuzz", "kitty", "libglvnd", "libxkbcommon", "nano", "skiasharp", "tzdata", "wayland"]
+makedepends = ["cross-gcc", "dotnet", "ams-app-sdk"]
+# До AMS 0.15 эти программы лежали вместе с календарём и калькулятором в пакете ams-apps.
+replaces = ["ams-apps"]
+conflicts = ["ams-apps"]
+
+[build]
+script = '''
+# Копирование, перенос и корзина проверяются на настоящих файлах, второй диск здесь /dev/shm.
+ams-app-build /dev/shm themes
+install -d "$pkgdir/usr/bin"
+for program in files settings store theme; do
+    printf '#!/usr/bin/bash\nexec /usr/lib/%s/%s %s "$@"\n' "$name" "$name" "$program" > "$pkgdir/usr/bin/ams-$program"
+    chmod 755 "$pkgdir/usr/bin/ams-$program"
+done
+install -Dm644 -t "$pkgdir/usr/share/ams/themes" "$filesdir"/themes/*.json
+'''

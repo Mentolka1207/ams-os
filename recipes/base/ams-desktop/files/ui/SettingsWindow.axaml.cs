@@ -13,6 +13,8 @@ sealed partial class SettingsWindow : Window
     readonly Themes themes = Themes.User;
     List<int> choices = [];
     List<ColorTheme> palettes = [];
+    readonly Graphics graphics = Graphics.User;
+    List<MenuProgram> programs = [];
     bool loading;
     string pickerFolder = "";
 
@@ -37,6 +39,8 @@ sealed partial class SettingsWindow : Window
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         // Иначе Tab начинал бы с кнопок заголовка. Сама кнопка сразу фокус не берёт: Enter из меню программ нажал бы её.
         Opened += (_, _) => Page.Focus();
+        GraphicsBox.ItemsSource = new[] { "Авто", "Экономная видеокарта", "Мощная видеокарта" };
+        ShowGraphics();
         Reload();
     }
 
@@ -67,6 +71,7 @@ sealed partial class SettingsWindow : Window
             }
             LockBox.SelectedIndex = choices.IndexOf(minutes);
             ReloadThemes();
+            ReloadGraphics();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -96,6 +101,47 @@ sealed partial class SettingsWindow : Window
         ThemeProblem.Text = string.Join("\n", problems);
         ThemeProblem.IsVisible = problems.Count > 0;
         ThemeEdit.IsEnabled = ThemeDelete.IsEnabled = problem == null && themes.IsOwn(current.Id) && ThemeBox.SelectedIndex >= 0;
+    }
+
+    /// <summary>Раздел есть, только если видеокарт хотя бы две.</summary>
+    async void ShowGraphics()
+    {
+        var cards = await Task.Run(Graphics.Cards);
+        if (cards.Find(card => card.Kind == "power") is not { } power || cards.Find(card => card.Kind == "saving") is not { } saving)
+            return;
+        GraphicsText.Text = $"Экономная: {saving.Name}\nМощная: {power.Name}, расходует больше заряда";
+        GraphicsCard.IsVisible = true;
+        Reload();
+    }
+
+    void ReloadGraphics()
+    {
+        if (!GraphicsCard.IsVisible)
+            return;
+        var found = Programs.List();
+        // Прежний список не трогаем: он может быть раскрыт.
+        if (!found.Select(program => (program.Id, program.Name)).SequenceEqual(programs.Select(program => (program.Id, program.Name))))
+        {
+            var chosen = GraphicsProgram.SelectedIndex >= 0 ? programs[GraphicsProgram.SelectedIndex].Id : "";
+            programs = found;
+            GraphicsProgram.ItemsSource = programs.Select(program => program.Name).ToList();
+            GraphicsProgram.SelectedIndex = Math.Max(0, programs.FindIndex(program => program.Id == chosen));
+        }
+        GraphicsBox.SelectedIndex = GraphicsProgram.SelectedIndex >= 0 ? (int)graphics.Load().GetValueOrDefault(programs[GraphicsProgram.SelectedIndex].Id) : -1;
+    }
+
+    void OnGraphicsProgram(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!loading)
+            Reload();
+    }
+
+    async void OnGraphics(object? sender, SelectionChangedEventArgs e)
+    {
+        if (loading || GraphicsBox.SelectedIndex < 0 || GraphicsProgram.SelectedIndex < 0)
+            return;
+        var choice = (GraphicsChoice)GraphicsBox.SelectedIndex;
+        await Save(() => graphics.Set(programs[GraphicsProgram.SelectedIndex].Id, choice));
     }
 
     async Task Save(Action change)

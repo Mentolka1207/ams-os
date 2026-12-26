@@ -8,7 +8,7 @@ license = ["BSD-3-Clause"]
 depends = ["glibc", "gcc-libs", "expat", "fontconfig", "freetype", "libjpeg-turbo", "libpng", "libwebp", "zlib"]
 makedepends = ["cross-gcc", "gn"]
 
-# Коммит из SkiaSharp v3.119.4, externals/skia: версия должна совпадать с пакетом SkiaSharp из ams-apps.
+# Коммит из SkiaSharp v3.119.4, externals/skia: версия должна совпадать с пакетом SkiaSharp из ams-app-sdk.
 [[source]]
 url = "https://github.com/mono/skia/archive/7dbfc07dd33181f84e0958afb7ee805c6c769f0b.tar.gz"
 sha256 = "5265180696746618c344acda2916c9ad1022a0313289018197876cf2612743a9"

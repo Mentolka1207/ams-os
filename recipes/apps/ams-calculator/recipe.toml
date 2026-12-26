@@ -1,0 +1,16 @@
+[package]
+name = "ams-calculator"
+version = "1"
+release = 1
+description = "Калькулятор AMS"
+license = ["MIT"]
+depends = ["ams-release>=0.15", "glibc", "bash", "dejavu-fonts", "fontconfig", "harfbuzz", "libglvnd", "libxkbcommon", "skiasharp", "tzdata", "wayland"]
+makedepends = ["cross-gcc", "dotnet", "ams-app-sdk"]
+# До AMS 0.15 программа входила в пакет ams-apps, обновление ставит её вместо него.
+replaces = ["ams-apps"]
+conflicts = ["ams-apps"]
+# Входит и в саму AMS: стоит сразу, но её можно удалить.
+preinstalled = true
+
+[build]
+script = "ams-app-build"
