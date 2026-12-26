@@ -1,0 +1,23 @@
+[package]
+name = "vulkan-tools"
+version = "1.4.370.0"
+release = 1
+description = "vulkaninfo: видеокарты и возможности Vulkan"
+url = "https://github.com/KhronosGroup/Vulkan-Tools"
+license = ["Apache-2.0"]
+depends = ["glibc", "gcc-libs", "libx11", "libxcb", "vulkan-loader", "wayland"]
+makedepends = ["cross-gcc", "qt-host", "vulkan-headers", "wayland-protocols", "wayland-scanner"]
+
+[[source]]
+git = "https://github.com/KhronosGroup/Vulkan-Tools"
+tag = "vulkan-sdk-1.4.370.0"
+commit = "3013c784b9227d953e405510c176fe6145c01da4"
+
+[build]
+script = '''
+cmake -S Vulkan-Tools-vulkan-sdk-$version -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D CMAKE_INSTALL_LIBDIR=lib -D CMAKE_SKIP_INSTALL_RPATH=ON \
+    -D BUILD_CUBE=OFF -D BUILD_ICD=OFF -D BUILD_TESTS=OFF -D BUILD_WSI_DIRECTFB_SUPPORT=OFF
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

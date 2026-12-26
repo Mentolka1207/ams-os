@@ -1,0 +1,19 @@
+[package]
+name = "vulkan-headers"
+version = "1.4.370.0"
+release = 1
+description = "Заголовки Vulkan"
+url = "https://github.com/KhronosGroup/Vulkan-Headers"
+license = ["Apache-2.0", "MIT"]
+arch = "any"
+
+[[source]]
+git = "https://github.com/KhronosGroup/Vulkan-Headers"
+tag = "vulkan-sdk-1.4.370.0"
+commit = "ca4ece43971296ea761ab4d80425b2bdc142db71"
+
+[build]
+script = '''
+cmake -S Vulkan-Headers-vulkan-sdk-$version -B build -G Ninja -D CMAKE_INSTALL_PREFIX=/usr -D VULKAN_HEADERS_ENABLE_MODULE=OFF
+DESTDIR="$pkgdir" ninja -C build install
+'''

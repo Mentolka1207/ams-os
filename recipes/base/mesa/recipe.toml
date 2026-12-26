@@ -1,12 +1,12 @@
 [package]
 name = "mesa"
 version = "26.2.4"
-release = 2
-description = "OpenGL для Intel, AMD, VMware и виртуальных машин"
+release = 3
+description = "OpenGL для Intel, AMD, VMware и виртуальных машин, Vulkan для Intel и AMD"
 url = "https://mesa3d.org/"
 license = ["MIT"]
 depends = ["glibc", "gcc-libs", "expat", "libdrm", "libelf", "libglvnd", "libx11", "libxcb", "libxext", "libxfixes", "libxshmfence", "libxxf86vm", "systemd", "wayland", "zlib", "zstd"]
-makedepends = ["cross-gcc", "wayland-scanner", "mesa-clc", "wayland-protocols"]
+makedepends = ["cross-gcc", "glslang", "libxrandr", "wayland-scanner", "mesa-clc", "wayland-protocols"]
 
 [[source]]
 url = "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/mesa_26.2.4.orig.tar.xz"
@@ -19,6 +19,7 @@ sha256 = "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac"
 
 [build]
 script = '''
+# device-select выбирает для Vulkan ту видеокарту, которую назвала DRI_PRIME.
 cd "$name-$version"
 # Генератор кода Wayland работает на хосте и лежит в /tools, см. recipes/toolchain/wayland-scanner.
 export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
@@ -28,7 +29,7 @@ python3 "$srcdir/meson-1.9.1/meson.py" setup build --cross-file /build/cross.ini
     --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
     -D platforms=wayland,x11 -D glx=dri -D xlib-lease=disabled -D egl=enabled -D gbm=enabled \
     -D glvnd=enabled -D opengl=true -D gles1=disabled -D gles2=enabled \
-    -D gallium-drivers=iris,crocus,radeonsi,nouveau,svga,virgl,softpipe -D vulkan-drivers=[] \
+    -D gallium-drivers=iris,crocus,radeonsi,nouveau,svga,virgl,softpipe -D vulkan-drivers=intel,amd -D vulkan-layers=device-select \
     -D mesa-clc=system -D precomp-compiler=system -D llvm=disabled -D amd-use-llvm=false \
     -D gallium-va=disabled -D video-codecs=[] -D tools=[] -D build-tests=false \
     -D valgrind=disabled -D libunwind=disabled -D lmsensors=disabled -D zstd=enabled

@@ -1,8 +1,8 @@
 [package]
 name = "nvidia-utils"
 version = "620.73.04"
-release = 3
-description = "CUDA, OpenGL для Wayland и X11, nvidia-smi и прошивка официального драйвера NVIDIA"
+release = 4
+description = "CUDA, Vulkan, OpenGL для Wayland и X11, nvidia-smi и прошивка официального драйвера NVIDIA"
 url = "https://www.nvidia.com/en-us/drivers/unix/"
 license = ["LicenseRef-NVIDIA-graphics-drivers"]
 depends = ["glibc", "gcc-libs", "libdrm", "libglvnd", "libx11", "libxcb", "libxext", "mesa", "nvidia-modprobe", "nvidia-open", "wayland"]
@@ -43,11 +43,17 @@ lib64=usr/lib/x86_64-linux-gnu
 for lib in cuda cudadebugger nvidia-ml nvidia-nvvm nvidia-nvvm70 nvidia-ptxjitcompiler nvidia-gpucomp; do
     cp -d $lib64/lib$lib.so* "$pkgdir/usr/lib/"
 done
-# OpenGL ES и EGL для Wayland, EGL и GLX для программ X11. Библиотек Vulkan здесь нет.
+# OpenGL ES и EGL для Wayland, EGL и GLX для программ X11.
 for lib in EGL_nvidia GLESv2_nvidia nvidia-eglcore nvidia-glsi nvidia-tls nvidia-allocator nvidia-egl-gbm nvidia-egl-wayland2 \
     GLX_nvidia nvidia-glcore nvidia-egl-xcb nvidia-egl-xlib; do
     cp -d $lib64/lib$lib.so* "$pkgdir/usr/lib/"
 done
+# Vulkan: сам драйвер лежит в GLX_nvidia, а эти библиотеки он загружает по имени. present нужен слою из nvidia_layers.json.
+for lib in nvidia-glvkspirv nvidia-rtcore nvidia-present; do
+    cp -d $lib64/lib$lib.so* "$pkgdir/usr/lib/"
+done
+install -Dm644 -t "$pkgdir/usr/share/vulkan/icd.d" usr/share/vulkan/icd.d/nvidia_icd.json
+install -Dm644 -t "$pkgdir/usr/share/vulkan/implicit_layer.d" usr/share/vulkan/implicit_layer.d/nvidia_layers.json
 # В Ubuntu эти ссылки создаёт ldconfig при установке.
 for lib in nvidia-egl-gbm nvidia-egl-wayland2 nvidia-egl-xcb nvidia-egl-xlib; do
     ln -s "$(basename $lib64/lib$lib.so.1.*)" "$pkgdir/usr/lib/lib$lib.so.1"

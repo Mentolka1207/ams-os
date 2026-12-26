@@ -1,0 +1,23 @@
+[package]
+name = "vulkan-loader"
+version = "1.4.370.0"
+release = 1
+description = "Загрузчик Vulkan: находит драйверы видеокарт"
+url = "https://github.com/KhronosGroup/Vulkan-Loader"
+license = ["Apache-2.0"]
+depends = ["glibc"]
+makedepends = ["cross-gcc", "qt-host", "libx11", "libxcb", "libxrandr", "vulkan-headers", "wayland"]
+
+[[source]]
+git = "https://github.com/KhronosGroup/Vulkan-Loader"
+tag = "vulkan-sdk-1.4.370.0"
+commit = "664d675319b3b59671709f9af46563ac65a51e6b"
+
+[build]
+script = '''
+cmake -S Vulkan-Loader-vulkan-sdk-$version -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D CMAKE_INSTALL_LIBDIR=lib -D CMAKE_INSTALL_SYSCONFDIR=/etc \
+    -D BUILD_TESTS=OFF -D BUILD_WSI_{XCB,XLIB,XLIB_XRANDR,WAYLAND}_SUPPORT=ON -D BUILD_WSI_DIRECTFB_SUPPORT=OFF
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

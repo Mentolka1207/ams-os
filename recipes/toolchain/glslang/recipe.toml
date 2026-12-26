@@ -1,0 +1,22 @@
+[package]
+name = "glslang"
+version = "1.4.370.0"
+release = 1
+description = "Переводит шейдеры GLSL в SPIR-V при сборке Mesa"
+url = "https://github.com/KhronosGroup/glslang"
+license = ["BSD-3-Clause", "Apache-2.0", "MIT"]
+bootstrap = true
+
+[[source]]
+git = "https://github.com/KhronosGroup/glslang"
+tag = "vulkan-sdk-1.4.370.0"
+commit = "d1af4663be4afac702c852479b233a93272165b9"
+
+[build]
+script = '''
+cmake -S glslang-vulkan-sdk-$version -B build -G Ninja -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/tools \
+    -D CMAKE_INSTALL_LIBDIR=lib -D BUILD_SHARED_LIBS=OFF -D ENABLE_OPT=OFF -D GLSLANG_TESTS=OFF -D BUILD_EXTERNAL=OFF
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+rm -rf "$pkgdir"/tools/{include,lib}
+'''
