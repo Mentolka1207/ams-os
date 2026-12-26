@@ -6,7 +6,7 @@ description = "Запуск программ на выбранной видео�
 url = "https://github.com/Mentolka1207/ams-os"
 license = ["MIT"]
 arch = "any"
-depends = ["bash", "coreutils", "systemd"]
+depends = ["bash", "coreutils", "systemd", "vulkan-tools"]
 
 [build]
 script = '''

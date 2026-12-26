@@ -1743,6 +1743,7 @@ END
 )
 
 # Vulkan и две видеокарты. Рисует lavapipe из recipes/toolchain/test-vulkan, карты это два virtio.
+# OpenGL в QEMU бывает только у одной, поэтому у «мощной» проверяются выбор и переменные, а не само рисование.
 graphics=$(cat <<'END'
 greeter_ready
 type_password
@@ -1755,6 +1756,19 @@ opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
 closed() { ! opened "$1"; }
 start() { as_tester niri msg action spawn -- "$@"; }
 errors() { journalctl --no-pager -b -n 30 _UID=$(id -u tester); }
+
+# Две видеокарты: экономной из одинаковых считается главная.
+[ -e /dev/dri/renderD129 ] || bad "второй видеокарты нет: $(ls /dev/dri)"
+as_tester ams-gpu cards > /tmp/cards
+[ "$(wc -l < /tmp/cards)" = 2 ] && grep -q "$(printf '\tpower\tvirtio')" /tmp/cards && ok "ams-gpu cards: $(tr '\t\n' '  ' < /tmp/cards)" || bad "карты: $(cat /tmp/cards)"
+address=$(awk '$2 == "power" { print $1 }' /tmp/cards)
+[ "$(cat /sys/bus/pci/devices/$address/boot_vga 2> /dev/null)" != 1 ] || bad "мощной считается главная карта"
+prime="DRI_PRIME=pci-$(tr ':.' '__' <<< "$address")"
+nodes=$(ls -d /sys/bus/pci/devices/$address/{,virtio*/}drm/{renderD*,card*/card*-*} 2> /dev/null)
+power=$(sed -n 's|.*/\(renderD[0-9]*\)$|\1|p' <<< "$nodes")
+# Второй экран мешал бы снимкам: окна открывались бы и на нём.
+as_tester niri msg output "$(sed -n 's|.*/card[0-9]*-||p' <<< "$nodes")" off
+sleep 1
 
 # Драйверы Mesa здесь не найдут своих карт, но загрузиться обязаны.
 missing=$(ldd /usr/lib/libvulkan_{intel,radeon}.so /usr/lib/libVkLayer_MESA_device_select.so | grep "not found")
@@ -1773,26 +1787,18 @@ pgrep -x vkcube > /dev/null && ok "Vulkan рисует в окне Wayland" || b
 pkill -x vkcube
 as_tester test -r /dev/ntsync -a -w /dev/ntsync && ok "NTSYNC доступен пользователю" || bad "ntsync: $(ls -l /dev/ntsync)"
 
-# Две видеокарты: мощной из одинаковых считается вторая.
-[ -e /dev/dri/renderD129 ] || bad "второй видеокарты нет: $(ls /dev/dri)"
-as_tester ams-gpu cards > /tmp/cards
-[ "$(wc -l < /tmp/cards)" = 2 ] && grep -q "$(printf '\tpower\tvirtio')" /tmp/cards && ok "ams-gpu cards: $(tr '\t\n' '  ' < /tmp/cards)" || bad "карты: $(cat /tmp/cards)"
-address=$(awk '$2 == "power" { print $1 }' /tmp/cards)
-prime="DRI_PRIME=pci-$(tr ':.' '__' <<< "$address")"
-power=/dev/$(basename /sys/bus/pci/devices/$address/drm/renderD*)
-[ -e "/dev/dri/${power##*/}" ] && power=/dev/dri/${power##*/}
 # Узел, на котором рисует программа, и её переменные.
 uses() { ls -l /proc/$(pgrep -x "$1" | head -n 1)/fd | grep -q "$power"; }
 told() { tr '\0' '\n' < /proc/$(pgrep -x "$1" | head -n 1)/environ | grep -qx "$prime"; }
 start kitty
 wait_for opened kitty
 sleep 1
-! told kitty && ! uses kitty && ok "сама программа рисует на экономной" || bad "kitty: $(ls -l /proc/$(pgrep -x kitty | head -n 1)/fd | grep dri)"
+! told kitty && ! uses kitty && ok "без просьбы программа рисует на экономной" || bad "kitty: $(ls -l /proc/$(pgrep -x kitty | head -n 1)/fd | grep dri)"
 pkill -x kitty; wait_for closed kitty
 start ams-gpu run kitty
 wait_for opened kitty
 sleep 1
-told kitty && uses kitty && ok "ams-gpu run: OpenGL рисует на мощной" || bad "ams-gpu run: $(ls -l /proc/$(pgrep -x kitty | head -n 1)/fd | grep dri)"
+told kitty && ok "ams-gpu run просит мощную видеокарту" || bad "ams-gpu run: $(errors)"
 ask shot graphics-run
 pkill -x kitty; wait_for closed kitty
 
@@ -1816,9 +1822,23 @@ start ams-settings
 wait_for opened ams-settings
 as_tester niri msg action maximize-column
 sleep 2
-ask keys end
-sleep 1
+# Последний в окне список: «Авто», «Экономная», «Мощная».
+ask keys shift+tab
+ask keys down
+ask keys down
+choice=/home/tester/.config/ams/graphics
+wait_for grep -q "^power " $choice 2> /dev/null || bad "выбор не записан: $(cat $choice)"
+sleep 0.5
 ask shot graphics-settings
+pkill -x ams-settings; wait_for closed ams-settings
+sed -i 's/^power .*/power kitty/' $choice
+ask keys meta_l+d
+sleep 1
+ask type kitty
+sleep 0.5
+ask keys ret
+wait_for opened kitty && sleep 1 && told kitty && ok "выбор из настроек действует в обычном меню" || bad "выбор: $(cat $choice) $(errors)"
+finish
 END
 )
 
@@ -1893,7 +1913,7 @@ run_desktop() {
     python3 ci/screen.py "$tmp/port.sock" "$tmp/qmp.sock" "$tmp/screen/Xvfb_screen0" out/logs &
     local screen=$!
     run_test "$log" "$test_head$desktop_head
-$script" "$@" "${gpu[@]}" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
+$script" "${gpu[@]}" "$@" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
         -chardev "socket,id=port,path=$tmp/port.sock,server=on,wait=off" -serial chardev:port \
         -qmp "unix:$tmp/qmp.sock,server=on,wait=off" \
         -audiodev none,id=audio -device ich9-intel-hda -device hda-output,audiodev=audio
@@ -1969,7 +1989,7 @@ if wants graphics; then
     unpack_test vulkan
     tar -C "$tmp/vulkan" -cf "$tmp/vulkan.tar" .
     run_desktop graphics "$graphics" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/vulkan.tar" \
-        -device virtio-blk-pci,drive=devices,serial=test-devices -device virtio-gpu-gl-pci
+        -device virtio-blk-pci,drive=devices,serial=test-devices -device virtio-gpu-pci
 fi
 
 if wants panel; then

@@ -22,7 +22,7 @@ weigh() {
 
 # Только карты с узлом renderD: на остальных рисовать нечем.
 cards() {
-    local node device address vendor driver name i saving=0 power=0
+    local node device address vendor driver name i saving=0 power=0 main=0
     local addresses=() drivers=() names=() weights=()
     for node in "$drm"/renderD*; do
         [ -e "$node/device/vendor" ] || continue
@@ -33,6 +33,7 @@ cards() {
         case $vendor in 0x10de) vendor=NVIDIA ;; 0x8086) vendor=Intel ;; 0x1002) vendor=AMD ;; esac
         # В базе названия вида «GA104 [GeForce RTX 3070]»: понятна только часть в скобках.
         [[ $name =~ \[(.+)\] ]] && name=${BASH_REMATCH[1]}
+        [ "$(cat "$device/boot_vga" 2> /dev/null)" != 1 ] || main=${#addresses[@]}
         addresses+=("$address") drivers+=("$driver") names+=("$vendor${name:+ $name}")
         weights+=("$(weigh "$(< "$device/vendor")" "$address" "$device")")
     done
@@ -40,8 +41,11 @@ cards() {
         [ "${weights[i]}" -ge "${weights[saving]}" ] || saving=$i
         [ "${weights[i]}" -le "${weights[power]}" ] || power=$i
     done
-    # Одинаковые карты: мощной пусть будет вторая, первая занята экраном.
-    [ "$saving" != "$power" ] || power=$((${#weights[@]} - 1))
+    # Одинаковые карты: экономной пусть будет главная, она занята экраном.
+    if [ "$saving" = "$power" ]; then
+        saving=$main power=$((${#weights[@]} - 1))
+        [ "$saving" != "$power" ] || power=0
+    fi
     for i in "${!addresses[@]}"; do
         case $i in "$saving") kind=saving ;; "$power") kind=power ;; *) kind=other ;; esac
         printf '%s\t%s\t%s\t%s\n' "${addresses[i]}" "$kind" "${drivers[i]}" "${names[i]}"
