@@ -4,6 +4,7 @@
 # Первый запуск собирает компилятор и идёт долго, дальше forge берёт готовые пакеты.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
+. ci/jobs.sh
 arch=$(uname -m)
 repo=out/repo/$arch
 image=out/image/ams

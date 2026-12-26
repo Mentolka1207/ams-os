@@ -35,8 +35,11 @@ MKOSI=$PWD/../mkosi/bin/mkosi ci/check.sh
 в QEMU. Виртуальных машин работает до трёх сразу, журналы частей в `out/logs/part-*.log`.
 
 Первый запуск собирает GCC дважды и ядро: на 2 ядрах это около полутора часов. Дальше `forge`
-пересобирает только то, что изменилось. Если сборке не хватает памяти, ограничь потоки:
-`FORGE_JOBS=8 ci/check.sh`.
+пересобирает только то, что изменилось. Сценарии из `ci/` берут не больше 12 потоков, а если сборке не хватает
+памяти, задай меньше: `FORGE_JOBS=8 ci/check.sh`.
+
+Готовые пакеты и исходники из другого каталога с AMS переносит `ci/reuse.sh <каталог>`. Берёт он только то, что
+собрано по тем же рецептам, и в конце пишет, что осталось собрать.
 
 Посмотреть на AMS самому:
 
@@ -278,6 +281,7 @@ tools/forge/target/release/forge check         # проверить рецепт
 tools/forge/target/release/forge order zlib    # порядок сборки
 tools/forge/target/release/forge build zlib    # собрать с зависимостями
 tools/forge/target/release/forge build --force zlib   # пересобрать без изменений
+tools/forge/target/release/forge pending       # что соберёт build
 tools/forge/target/release/forge repo          # обновить базу pacman
 tools/forge/target/release/forge sources       # исходники всех пакетов
 ```

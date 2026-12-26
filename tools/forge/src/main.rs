@@ -42,6 +42,8 @@ enum Cmd {
         #[arg(long, requires = "packages")]
         force: bool,
     },
+    /// Показать, что соберёт build: имя и файл пакета. Ничего не собирает.
+    Pending { packages: Vec<String> },
     /// Подписать пакеты и обновить базу репозитория pacman.
     Repo,
     /// Показать исходники пакетов системы: пакет, лицензия, файл. Чего нет в кэше, скачивается.
@@ -102,6 +104,13 @@ fn main() -> Result<()> {
             for r in plan.order {
                 let force = force && packages.contains(&r.package.name);
                 builder::build(&env, &recipes, r, force)?;
+            }
+        }
+        Cmd::Pending { packages } => {
+            let plan = graph::plan(&recipes, &packages)?;
+            for (r, path) in builder::pending(&env, &recipes, &plan.order)? {
+                let file = path.strip_prefix(&env.root)?;
+                println!("{}\t{}", r.package.name, file.display());
             }
         }
         Cmd::Repo => builder::update_repo(&env, &recipes)?,

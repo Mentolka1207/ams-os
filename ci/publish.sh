@@ -9,6 +9,7 @@
 # чтобы releases/latest никогда на него не указывал.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
+. ci/jobs.sh
 repo=out/repo/x86_64
 out=out/release
 server=$(sed -n 's/^Server = //p' recipes/base/ams-update/files/ams-repo.conf)

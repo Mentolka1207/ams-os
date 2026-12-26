@@ -157,6 +157,7 @@ fi
 "#;
 
 /// Тот же порядок действий, что у makepkg: .MTREE, затем сортированный архив.
+/// Текст входит в отпечаток пакета, поэтому число потоков zstd подставляет `pack_script`.
 const PACK: &str = r#"
 set -euo pipefail
 umask 022
@@ -174,13 +175,43 @@ touch -d "@$SOURCE_DATE_EPOCH" .MTREE
 list | LC_ALL=C.UTF-8 bsdtar --no-fflags -cnf - --null --files-from - | zstd -q "-$FORGE_LEVEL" -T1 -o "/build/out/$FORGE_FILE"
 "#;
 
+/// zstd делит данные на куски одинаково при любом `-T`, кроме `--single-thread`: архив от числа потоков не меняется.
+fn pack_script(jobs: usize) -> String {
+    PACK.replace(" -T1 ", &format!(" -T{jobs} "))
+}
+
+/// Пакеты из `order`, которые `build` стал бы собирать. Ничего не меняет.
+pub fn pending<'a>(
+    env: &Env,
+    recipes: &[Recipe],
+    order: &[&'a Recipe],
+) -> Result<Vec<(&'a Recipe, PathBuf)>> {
+    let mut found: Vec<(&Recipe, PathBuf)> = Vec::new();
+    for recipe in order {
+        let deps = graph::build_deps(recipes, recipe);
+        let target = env.package_path(recipe);
+        // Отпечаток зависит от готовых зависимостей. Пока их нет, его не посчитать.
+        let waits = deps
+            .iter()
+            .any(|d| found.iter().any(|(r, _)| r.package.name == d.package.name));
+        if waits || !is_fresh(env, recipe, &target, &env.key(recipe, &deps)?) {
+            found.push((recipe, target));
+        }
+    }
+    Ok(found)
+}
+
+fn is_fresh(env: &Env, recipe: &Recipe, target: &Path, key: &str) -> bool {
+    target.is_file() && fs::read_to_string(env.key_path(recipe)).is_ok_and(|k| k == key)
+}
+
 pub fn build(env: &Env, recipes: &[Recipe], recipe: &Recipe, force: bool) -> Result<PathBuf> {
     let p = &recipe.package;
     let deps = graph::build_deps(recipes, recipe);
     let target = env.package_path(recipe);
     let key = env.key(recipe, &deps)?;
     let key_path = env.key_path(recipe);
-    if !force && target.is_file() && fs::read_to_string(&key_path).is_ok_and(|k| k == key) {
+    if !force && is_fresh(env, recipe, &target, &key) {
         println!("без изменений {} {}", p.name, recipe.full_version());
         return Ok(target);
     }
@@ -246,7 +277,7 @@ pub fn build(env: &Env, recipes: &[Recipe], recipe: &Recipe, force: bool) -> Res
     .env("FORGE_FILE", &file)
     .env("FORGE_LEVEL", if p.bootstrap { "3" } else { "19" });
     run(
-        cmd.args(["/usr/bin/bash", "-c", PACK]),
+        cmd.args(["/usr/bin/bash", "-c", &pack_script(env.jobs)]),
         &log,
         &p.name,
         "упаковка",
@@ -560,6 +591,42 @@ mod tests {
         assert!(check("tools/lib", true));
         assert!(!check("usr/lib", true));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn pack_threads_do_not_change_the_package() {
+        // Другой текст PACK сменил бы отпечатки, и все пакеты собирались бы заново.
+        assert_eq!(
+            source::hex(&Sha256::digest(PACK)),
+            "7d16950e96c7d82133d724648a0c5b0d8904cca505b2a2f1c2999199bd337285"
+        );
+        assert!(pack_script(12).contains(" -T12 -o "));
+
+        // 40 МБ это несколько кусков: на уровне 3 в куске 8 МБ.
+        let file = std::env::temp_dir().join(format!("forge-zstd-{}", std::process::id()));
+        let mut state = 1u32;
+        let data: Vec<u8> = std::iter::repeat_with(|| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            b'a' + (state >> 28) as u8
+        })
+        .take(40 << 20)
+        .collect();
+        fs::write(&file, data).unwrap();
+        // Из трубы, как в PACK: размера данных zstd заранее не знает.
+        let pack = |threads: &str| {
+            let out = Command::new("zstd")
+                .args(["-q", "-3", threads, "-c"])
+                .stdin(File::open(&file).unwrap())
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            out.stdout
+        };
+        let one = pack("-T1");
+        for threads in ["-T2", "-T12"] {
+            assert!(one == pack(threads), "другой архив с {threads}");
+        }
+        fs::remove_file(&file).unwrap();
     }
 
     #[test]
