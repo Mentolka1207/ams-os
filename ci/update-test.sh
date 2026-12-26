@@ -19,7 +19,8 @@ printf 'vda\nmaxim\nпароль\nпароль\nroot-pw\nroot-pw\ntest-host\nEur
 finish
 END
 )
-run_test update-install "$test_head$install" "${disk[@]}" -cdrom "$iso"
+run_test update-install "$test_head$install" "${disk[@]}" \
+    -drive "if=none,id=stick,format=raw,readonly=on,file=$iso" -device qemu-xhci -device usb-storage,drive=stick,bootindex=0
 cp "$ovmf_vars" "$tmp/vars.fd"
 boot() { run_test "$1" "$test_head$2" "${disk[@]}" -smbios "$(printf '%s\n' "$tmpfiles" | credential tmpfiles.extra)"; }
 
