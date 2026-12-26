@@ -1596,7 +1596,8 @@ as_tester niri msg action maximize-column
 sleep 3
 ask shot store-list
 
-# Удаление и установка из окна. Первым в списке калькулятор.
+# Удаление и установка из окна. Калькулятор в списке второй.
+ask keys down
 ask keys ret
 sleep 1.5
 ask shot store-page

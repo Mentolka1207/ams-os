@@ -80,11 +80,15 @@ run_pacman() {
         return
     fi
     cat "$work/log" >&2
+    # pacman падает на пакете с незнакомым ключом. Блокировка осталась от него: занятую он бы не получил.
+    if grep -q "terminated by signal" "$work/log"; then rm -f /var/lib/pacman/db.lck; fi
     case $(< "$work/log") in
         *"unable to lock database"*) die "Сейчас работает pacman. Попробуй позже" ;;
         *"unable to satisfy dependency 'ams-release"*) die "Программе нужна более новая AMS. Сначала обнови систему: sudo ams-update" ;;
         *"failed retrieving file"* | *"failed to synchronize"*) die "Программа не загрузилась. Проверь сеть и попробуй ещё раз" ;;
-        *"invalid or corrupted"* | *signature*) die "Подпись не совпала, ничего не изменено" ;;
+        *"invalid or corrupted"* | *signature* | *"checking keyring..."*"terminated by signal"*)
+            rm -rf "${cache:?}"/*
+            die "Подпись не совпала, ничего не изменено" ;;
         *"not enough free disk space"*) die "На диске мало места" ;;
         *"could not satisfy dependencies"*) die "Программе не хватает частей системы. Сначала обнови её: sudo ams-update" ;;
         *) die "Не получилось. Подробности: journalctl -t ams-store" ;;

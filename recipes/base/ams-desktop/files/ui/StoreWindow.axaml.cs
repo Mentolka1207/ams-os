@@ -65,7 +65,13 @@ sealed partial class StoreWindow : Window
         Overlay.FocusLost += () => Page.Focus();
         // Программу могли поставить или удалить в терминале.
         Activated += (_, _) => { if (!working) Reload(); };
-        Opened += (_, _) => Refresh();
+        Opened += (_, _) =>
+        {
+            Refresh();
+            // Страница могла открыться раньше самого окна, фокус тогда теряется.
+            if (shown != null)
+                Page.Focus();
+        };
         Reload();
     }
 
