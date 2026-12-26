@@ -50,6 +50,7 @@ for target in x86_64-w64-mingw32 i686-w64-mingw32; do
     ln -s . "$sys/mingw"
     # Нужен только C, стандартной библиотеки C++ здесь нет.
     (cd build-$target/gcc && ../../gcc-$version/configure --prefix=/tools --target=$target --with-sysroot=/tools/$target \
+        --with-build-sysroot="$sys" \
         --enable-languages=c --disable-shared --disable-multilib --disable-nls --disable-threads --disable-lto \
         --disable-fixincludes --disable-libssp --disable-libgomp --disable-libatomic --disable-libquadmath)
     make -C build-$target/gcc -j$JOBS MAKEINFO=true all-gcc
