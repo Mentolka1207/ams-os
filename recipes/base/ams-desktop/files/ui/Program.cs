@@ -13,10 +13,21 @@ static class Program
             case "theme": return ChooseTheme(argument);
             case "files": return App.Run("ams-files", () => new FilesWindow(argument));
             case "settings": return App.Run("ams-settings", () => new SettingsWindow());
+            case "store" when argument is "refresh" or "install" or "remove": return AskStore(string.Join(' ', args.Skip(1))).Result;
             case "store": return App.Run("ams-store", () => new StoreWindow(argument));
         }
-        Console.Error.WriteLine("Использование: ams-files [папка], ams-settings, ams-store [программа] или ams-theme [тема]");
+        Console.Error.WriteLine("Использование: ams-files [папка], ams-settings, ams-store [программа] или ams-theme [тема]\n"
+            + "Без окна: ams-store refresh, ams-store install программа, ams-store remove программа");
         return 2;
+    }
+
+    /// <summary>Та же просьба к службе, что и у окна, ответ в терминал.</summary>
+    static async Task<int> AskStore(string request)
+    {
+        var problem = await new Store().Ask(request, line => Console.WriteLine(line + "…"));
+        if (problem != null)
+            Console.Error.WriteLine(problem);
+        return problem == null ? 0 : 1;
     }
 
     /// <summary>
