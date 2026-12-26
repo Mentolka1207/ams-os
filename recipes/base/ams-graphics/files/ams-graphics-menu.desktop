@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Run on the powerful graphics card
+Name[ru]=Запустить на мощной видеокарте
+Comment=Choose a program to run on the powerful graphics card
+Comment[ru]=Выбрать программу и запустить её на мощной видеокарте
+Exec=/usr/lib/ams/graphics menu
+Icon=video-display
+Categories=System;
+Keywords=GPU;NVIDIA;видеокарта;графика;

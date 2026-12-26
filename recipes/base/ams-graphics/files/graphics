@@ -1,0 +1,96 @@
+#!/usr/bin/bash
+# Запускает программы на нужной видеокарте.
+#   cards                 видеокарты: адрес, saving или power, драйвер, название; между ними табуляция
+#   run КОМАНДА…          на мощной
+#   start КОМАНДА…        как выбрали в «Настройках» для этой программы. Так запускает меню fuzzel,
+#                         имя файла .desktop оно передаёт в FUZZEL_DESKTOP_FILE_ID
+#   menu                  выбрать программу в меню и запустить на мощной
+# Выбор лежит в ~/.config/ams/graphics, в строке saving или power и имя файла .desktop без окончания.
+drm=${AMS_DRM:-/sys/class/drm}
+
+# Встроенная видеокарта Intel всегда на шине 0. Остальные Mesa и ядро так просто не различают,
+# поэтому NVIDIA считается мощнее всех, а из карт AMD мощнее та, у которой больше своей памяти.
+weigh() {
+    local memory
+    case $1 in
+        0x10de) echo 2000000 ;;
+        0x8086) case $2 in 0000:00:*) echo 0 ;; *) echo 1000000 ;; esac ;;
+        *) read -r memory 2> /dev/null < "$3/mem_info_vram_total" || memory=1048576
+            echo $((memory / 1048576)) ;;
+    esac
+}
+
+# Только карты с узлом renderD: на остальных рисовать нечем.
+cards() {
+    local node device address vendor driver name i saving=0 power=0
+    local addresses=() drivers=() names=() weights=()
+    for node in "$drm"/renderD*; do
+        [ -e "$node/device/vendor" ] || continue
+        device=$(readlink -f "$node/device") address=${device##*/} vendor=$(< "$device/vendor")
+        [ -e "$device/driver" ] || continue
+        driver=$(readlink -f "$device/driver") driver=${driver##*/}
+        name=$(udevadm info --query=property --property=ID_MODEL_FROM_DATABASE --value --path="$device" 2> /dev/null)
+        case $vendor in 0x10de) vendor=NVIDIA ;; 0x8086) vendor=Intel ;; 0x1002) vendor=AMD ;; esac
+        # В базе названия вида «GA104 [GeForce RTX 3070]»: понятна только часть в скобках.
+        [[ $name =~ \[(.+)\] ]] && name=${BASH_REMATCH[1]}
+        addresses+=("$address") drivers+=("$driver") names+=("$vendor${name:+ $name}")
+        weights+=("$(weigh "$(< "$device/vendor")" "$address" "$device")")
+    done
+    for i in "${!weights[@]}"; do
+        [ "${weights[i]}" -ge "${weights[saving]}" ] || saving=$i
+        [ "${weights[i]}" -le "${weights[power]}" ] || power=$i
+    done
+    # Одинаковые карты: мощной пусть будет вторая, первая занята экраном.
+    [ "$saving" != "$power" ] || power=$((${#weights[@]} - 1))
+    for i in "${!addresses[@]}"; do
+        case $i in "$saving") kind=saving ;; "$power") kind=power ;; *) kind=other ;; esac
+        printf '%s\t%s\t%s\t%s\n' "${addresses[i]}" "$kind" "${drivers[i]}" "${names[i]}"
+    done
+}
+
+# choose saving|power: переменные, по которым карту выбирают Mesa и драйвер NVIDIA.
+choose() {
+    local list address kind driver found=
+    list=$(cards)
+    # Одна видеокарта: выбирать не из чего.
+    [[ $list = *$'\n'* ]] || return 0
+    while IFS=$'\t' read -r address kind driver _; do
+        [ "$kind" != "$1" ] || { found=1; break; }
+    done <<< "$list"
+    [ -n "$found" ] || return 0
+    unset DRI_PRIME __NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME __VK_LAYER_NV_optimus
+    if [ "$driver" = nvidia ]; then
+        export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia __VK_LAYER_NV_optimus=NVIDIA_only
+    else
+        # Адрес вместо DRI_PRIME=1: единица это любая карта, кроме главной, а главной бывает и мощная.
+        export DRI_PRIME=pci-${address//[:.]/_}
+        [[ $list != *$'\tnvidia\t'* ]] || export __GLX_VENDOR_LIBRARY_NAME=mesa __VK_LAYER_NV_optimus=non_NVIDIA_only
+    fi
+}
+
+# Что выбрано для программы. Без выбора мощную получают те, кто сам о ней просит в файле .desktop.
+wanted() {
+    local id=${1%.desktop} name kind
+    while read -r kind name; do
+        [ "$name" != "$id" ] || { echo "$kind"; return; }
+    done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/ams/graphics"
+    ! grep -qsx "PrefersNonDefaultGPU=true" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$id.desktop" "/usr/share/applications/$id.desktop" || echo power
+}
+
+command=${1:-}
+shift
+case $command in
+    cards) cards; exit ;;
+    menu) exec fuzzel --prompt="На мощной: " --launch-prefix="/usr/lib/ams/graphics run" ;;
+    run) choose power ;;
+    start)
+        kind=
+        [ -z "${FUZZEL_DESKTOP_FILE_ID:-}" ] || kind=$(wanted "$FUZZEL_DESKTOP_FILE_ID")
+        case $kind in saving | power) choose "$kind" ;; esac
+        ;;
+    *) echo "Использование: ams-gpu cards или ams-gpu run ПРОГРАММА [параметры]" >&2; exit 2 ;;
+esac
+[ $# -gt 0 ] || { echo "Не сказано, что запустить." >&2; exit 2; }
+# Другие программы эта запускает уже без чужого имени.
+unset FUZZEL_DESKTOP_FILE_ID
+exec "$@"

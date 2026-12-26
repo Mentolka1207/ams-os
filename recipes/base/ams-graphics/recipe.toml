@@ -1,0 +1,19 @@
+[package]
+name = "ams-graphics"
+version = "1"
+release = 1
+description = "Запуск программ на выбранной видеокарте"
+url = "https://github.com/Mentolka1207/ams-os"
+license = ["MIT"]
+arch = "any"
+depends = ["bash", "coreutils", "systemd"]
+
+[build]
+script = '''
+install -Dm755 -t "$pkgdir/usr/lib/ams" "$filesdir/graphics"
+install -Dm644 -t "$pkgdir/usr/lib/ams" "$filesdir/ams-graphics-menu.desktop"
+install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" "$filesdir/72-ams-graphics.rules"
+# Пункт меню есть только там, где видеокарт больше одной: файл в /run создаёт правило udev.
+install -d "$pkgdir/usr/share/applications"
+ln -s /run/ams-graphics-menu.desktop "$pkgdir/usr/share/applications/ams-graphics-menu.desktop"
+'''

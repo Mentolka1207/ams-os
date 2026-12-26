@@ -1,11 +1,11 @@
 [package]
 name = "fuzzel"
 version = "1.12.0"
-release = 3
+release = 4
 description = "Меню запуска программ"
 url = "https://codeberg.org/dnkl/fuzzel"
 license = ["MIT"]
-depends = ["glibc", "dejavu-fonts", "fcft", "fontconfig", "libpng", "libxkbcommon", "pixman", "wayland"]
+depends = ["glibc", "ams-graphics", "dejavu-fonts", "fcft", "fontconfig", "libpng", "libxkbcommon", "pixman", "wayland"]
 makedepends = ["cross-gcc", "wayland-scanner", "tllist", "wayland-protocols"]
 backup = ["etc/xdg/fuzzel/fuzzel.ini"]
 
@@ -44,6 +44,8 @@ selection-match=7fc8ffff
 counter=9fb0c8ff
 
 [main]
+# Видеокарту для программы выбирают в «Настройках», если их больше одной.
+launch-prefix=/usr/lib/ams/graphics start
 include=~/.config/ams/colors/fuzzel.ini
 END
 '''

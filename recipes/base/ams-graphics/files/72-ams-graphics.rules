@@ -1,0 +1,2 @@
+# Вторая видеокарта, на которой можно рисовать: в меню появляется «Запустить на мощной видеокарте».
+ACTION=="add", SUBSYSTEM=="drm", KERNEL=="renderD129", RUN+="/usr/bin/ln -sf /usr/lib/ams/ams-graphics-menu.desktop /run/ams-graphics-menu.desktop"

@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Выбирает драйвер видеокарты NVIDIA. Действует после перезагрузки.
+# Выбирает драйвер видеокарты NVIDIA, это действует после перезагрузки, и видеокарту для одной программы.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 
@@ -15,6 +15,9 @@ ams-gpu           показать, какой драйвер выбран и к
 ams-gpu nvidia    официальный драйвер NVIDIA, единственный с CUDA
 ams-gpu nouveau   открытый драйвер из ядра, без CUDA
 ams-gpu nova      новый открытый драйвер, пока без вывода на экран и без CUDA
+ams-gpu cards     какие видеокарты есть и какая из них мощная
+ams-gpu run ПРОГРАММА [параметры]
+                  запустить программу на мощной видеокарте
 END
 }
 
@@ -35,6 +38,11 @@ case ${1:-} in
     nvidia) module=nvidia; off=("${nouveau[@]}" "${nova[@]}") ;;
     nouveau) module=nouveau; off=("${nvidia[@]}" "${nova[@]}") ;;
     nova) module=nova_core; off=("${nvidia[@]}" "${nouveau[@]}") ;;
+    # Пакет ams-graphics отдельный: от ams-gpu зависят модули ядра, и правка здесь пересобирала бы их.
+    cards | run)
+        [ -x /usr/lib/ams/graphics ] || { echo "Нет пакета ams-graphics." >&2; exit 1; }
+        exec /usr/lib/ams/graphics "$@"
+        ;;
     -h | --help) usage; exit ;;
     *) usage >&2; exit 2 ;;
 esac
