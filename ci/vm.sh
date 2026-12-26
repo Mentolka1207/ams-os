@@ -6,7 +6,7 @@
 #                   Упавшая часть не мешает остальным. Одну часть запускает
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
 #                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки), store (магазин),
-#                   graphics (Vulkan и выбор видеокарты),
+#                   graphics (Vulkan и выбор видеокарты), wine (программы Windows),
 #                   theme (темы), panel (пространства, история уведомлений, трей),
 #                   screens (два экрана), x11 (программы X11), kitty (терминал) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
@@ -24,7 +24,7 @@ if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
     echo "Машин сразу: $most"
     mkdir -p out/logs
     trap 'trap - INT TERM; kill 0' INT TERM
-    parts=(desktop devices panel apps store graphics power boot theme screens x11 kitty vmware)
+    parts=(desktop devices panel apps store graphics wine power boot theme screens x11 kitty vmware)
     for part in "${parts[@]}"; do
         rm -f "out/logs/part-$part.ok"
         while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n || true; done
@@ -82,7 +82,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=$2
-case $part in boot | desktop | power | devices | apps | store | graphics | theme | panel | screens | x11 | kitty | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in boot | desktop | power | devices | apps | store | graphics | wine | theme | panel | screens | x11 | kitty | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -1821,6 +1821,64 @@ ask shot graphics-settings
 END
 )
 
+# Программы Windows: Wine из магазина, Direct3D через lavapipe. Сами программы собирает recipes/toolchain/test-wine.
+wine=$(cat <<'END'
+usermod -aG wheel tester
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+mkdir -p /var/tmp/vulkan
+ln -s /var/tmp/vulkan /run/vulkan
+tar -C /var/tmp/vulkan -xf /dev/disk/by-id/virtio-test-devices || bad "нет диска с test-wine"
+home=/home/tester
+install -o tester -g tester /run/vulkan/test{64,32}.exe $home
+/usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
+errors() { journalctl --no-pager -b -n 40 _UID=$(id -u tester); }
+as_tester ams-store refresh && as_tester ams-store install wine > /tmp/answer 2>&1 && ok "Wine ставится из магазина" || bad "Wine: $(cat /tmp/answer) $(journalctl --no-pager -b -t ams-store -n 30)"
+missing=$(find /usr/lib/wine/x86_64-unix -type f -exec ldd {} + 2> /dev/null | grep "not found" | sort -u)
+[ -z "$missing" ] && ok "Wine хватает библиотек" || bad "$missing"
+
+# Без Vulkan. Окно с вопросом о Mono проверке не нужно.
+export_wine=(env WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree,mshtml=")
+SECONDS=0
+as_tester "${export_wine[@]}" wine $home/test64.exe hello 'Z:\tmp\hello64' > /tmp/wine 2>&1
+grep -q "hello 64" /tmp/hello64 && ok "программа на 64 бита, первый запуск $SECONDS с" || bad "64 бита: $(tail -n 30 /tmp/wine)"
+as_tester "${export_wine[@]}" wine $home/test32.exe hello 'Z:\tmp\hello32' > /tmp/wine 2>&1
+grep -q "hello 32" /tmp/hello32 && ok "программа на 32 бита" || bad "32 бита: $(tail -n 30 /tmp/wine)"
+[ "$(cat /run/user/$(id -u tester)/ams-wine-vulkan)" = no ] && ! cmp -s /usr/lib/dxvk/x64/d3d11.dll $home/.wine/drive_c/windows/system32/d3d11.dll \
+    && ok "без Vulkan 1.3 DXVK не включается" || bad "DXVK без Vulkan"
+rm /run/user/$(id -u tester)/ams-wine-vulkan
+
+vulkan=(env "WINEDLLOVERRIDES=mscoree,mshtml=" VK_DRIVER_FILES=/run/vulkan/lvp.json LD_LIBRARY_PATH=/run/vulkan/lib)
+for bits in 64 32; do
+    as_tester niri msg action spawn -- "${vulkan[@]}" wine $home/test$bits.exe d3d11 "Z:\\tmp\\d3d11-$bits"
+    wait_for grep -q "d3d11 .*llvmpipe" /tmp/d3d11-$bits || bad "Direct3D 11, $bits: $(cat /tmp/d3d11-$bits) $(errors)"
+    sleep 3
+    ask shot wine-d3d11-$bits
+    ask sees 33cc66 20000
+    ls -l /proc/$(pgrep -x wineserver | head -n 1)/fd | grep -q ntsync && ok "Direct3D 11 на $bits бита через DXVK, NTSYNC работает" || bad "нет ntsync: $(ls -l /proc/$(pgrep -x wineserver | head -n 1)/fd)"
+    as_tester niri msg action close-window
+    wait_for eval "! pgrep -f test$bits.exe" || bad "окно не закрылось"
+    as_tester "${vulkan[@]}" wine $home/test$bits.exe d3d12 "Z:\\tmp\\d3d12-$bits" > /tmp/wine 2>&1
+    grep -q "^d3d12" /tmp/d3d12-$bits && ok "Direct3D 12 на $bits бита через VKD3D-Proton" || bad "Direct3D 12, $bits: $(cat /tmp/d3d12-$bits) $(tail -n 20 /tmp/wine)"
+done
+cmp /usr/lib/dxvk/x32/d3d11.dll $home/.wine/drive_c/windows/syswow64/d3d11.dll && ok "библиотеки DXVK на месте" || bad "нет DXVK в ~/.wine"
+
+# Окно из меню и удаление.
+as_tester niri msg action spawn -- "${export_wine[@]}" wine
+wait_for eval "as_tester niri msg windows | grep -q 'App ID: \"explorer.exe\"'" || bad "проводник: $(as_tester niri msg windows)"
+sleep 2
+ask shot wine-explorer
+as_tester niri msg action close-window
+as_tester wineserver --kill
+as_tester ams-store remove wine > /tmp/answer 2>&1 && [ ! -e /usr/bin/wine ] && [ -d $home/.wine ] && ! pacman -Q gnutls dxvk vkd3d-proton 2> /dev/null \
+    && ok "Wine удаляется вместе со своими библиотеками, ~/.wine остаётся" || bad "удаление: $(cat /tmp/answer)"
+check_units
+finish
+END
+)
+
 # run_desktop <имя журнала> <скрипт> [параметры QEMU]
 run_desktop() {
     local log=$1 script=$2
@@ -1882,13 +1940,32 @@ if wants store; then
     run_desktop store "$store"
 fi
 
+# Файлы пакета test-<имя> в $tmp/vulkan.
+unpack_test() {
+    local package
+    package=$(ls -t "out/bootstrap/$(uname -m)/test-$1"-[0-9]*.pkg.tar.zst | head -n 1)
+    bsdtar -xf "$package" -C "$tmp/vulkan" --strip-components 3 "tools/share/test-$1"
+}
+
+if wants wine; then
+    echo "Программы Windows"
+    [ -f "out/repo/$(uname -m)/catalog.tar.zst.sig" ] || { echo "нет каталога, сначала ci/apps.sh" >&2; exit 1; }
+    cargo build --quiet --locked --release --manifest-path tools/forge/Cargo.toml
+    tools/forge/target/release/forge build test-vulkan test-wine > /dev/null
+    mkdir "$tmp/vulkan"
+    unpack_test vulkan
+    unpack_test wine
+    tar -C "$tmp/vulkan" -cf "$tmp/vulkan.tar" .
+    run_desktop wine "$wine" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/vulkan.tar" \
+        -device virtio-blk-pci,drive=devices,serial=test-devices
+fi
+
 if wants graphics; then
     echo "Vulkan и две видеокарты"
     cargo build --quiet --locked --release --manifest-path tools/forge/Cargo.toml
     tools/forge/target/release/forge build test-vulkan > /dev/null
-    package=$(ls -t "out/bootstrap/$(uname -m)"/test-vulkan-[0-9]*.pkg.tar.zst | head -n 1)
     mkdir "$tmp/vulkan"
-    bsdtar -xf "$package" -C "$tmp/vulkan" --strip-components 3 tools/share/test-vulkan
+    unpack_test vulkan
     tar -C "$tmp/vulkan" -cf "$tmp/vulkan.tar" .
     run_desktop graphics "$graphics" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/vulkan.tar" \
         -device virtio-blk-pci,drive=devices,serial=test-devices -device virtio-gpu-gl-pci

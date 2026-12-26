@@ -1,0 +1,18 @@
+[package]
+name = "test-wine"
+version = "1"
+release = 1
+description = "Программа Windows с Direct3D для ci/vm.sh, в систему не попадает"
+license = ["MIT"]
+bootstrap = true
+makedepends = ["mingw"]
+
+[build]
+script = '''
+out=$pkgdir/tools/share/$name
+install -d "$out"
+for pack in x86_64:64 i686:32; do
+    ${pack%:*}-w64-mingw32-gcc -std=gnu23 -O2 -Wall -Wextra -Werror -Wno-unknown-pragmas -s -o "$out/test${pack#*:}.exe" \
+        "$filesdir/test-wine.c" -ld3d11 -ld3d12 -ldxgi -ldxguid -lgdi32
+done
+'''
