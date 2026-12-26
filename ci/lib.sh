@@ -25,6 +25,8 @@ serve_repo() {
     server=$!
     # Вместо адреса на GitHub, который ставит ams-update.
     tmpfiles="f+ /etc/pacman.d/ams-repo.conf 0644 root root - [ams]\\nServer = http://10.0.2.2:$port\\n"
+    # Каталог магазина из ci/apps.sh лежит там же.
+    tmpfiles+=$'\n'"f+ /etc/ams/store.conf 0644 root root - Server = http://10.0.2.2:$port\\n"
 }
 
 args=(-machine q35 -smp 2 -nographic -no-reboot
