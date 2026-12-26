@@ -39,6 +39,8 @@ sealed class App : Application
             ("ComboBoxBackground", "Field"), ("ComboBoxBackgroundPointerOver", "Raised"), ("ComboBoxBackgroundPressed", "Raised"), ("ComboBoxForeground", "Text"),
         })
             Resources[name] = Resources[brush];
+        // Сами подсказки в полях Fluent рисует ещё и полупрозрачными, на стекле их не прочесть.
+        Resources["TextControlPlaceholderOpacity"] = 1.0;
         Refresh();
     }
 

@@ -1902,6 +1902,17 @@ wait_for eval "as_tester niri msg windows | grep -q 'App ID: \"explorer.exe\"'" 
 sleep 2
 ask shot wine-explorer
 as_tester niri msg action close-window
+# Двойной щелчок и Enter в «Файлах» делают одно и то же.
+install -d -o tester -g tester $home/windows
+install -o tester -g tester $home/.wine/drive_c/windows/notepad.exe $home/windows/
+as_tester niri msg action spawn -- ams-files $home/windows
+wait_for eval "as_tester niri msg windows | grep -q 'App ID: \"ams-files\"'" && sleep 1
+ask keys down
+ask keys ret
+wait_for eval "as_tester niri msg windows | grep -q 'App ID: \"notepad.exe\"'" && ok "«Файлы» открывают .exe" || bad "exe из «Файлов»: $(as_tester niri msg windows)"
+sleep 1
+ask shot wine-from-files
+as_tester niri msg action close-window
 as_tester wineserver --kill
 as_tester ams-store remove wine > /tmp/answer 2>&1 && [ ! -e /usr/bin/wine ] && [ -d $home/.wine ] && ! pacman -Q gnutls dxvk vkd3d-proton 2> /dev/null \
     && ok "Wine удаляется вместе со своими библиотеками, ~/.wine остаётся" || bad "удаление: $(cat /tmp/answer)"
