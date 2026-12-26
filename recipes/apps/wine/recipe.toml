@@ -5,28 +5,41 @@ release = 1
 description = "Запускает программы Windows"
 url = "https://www.winehq.org/"
 license = ["LGPL-2.1-or-later"]
-depends = ["glibc", "ams-release>=0.15", "alsa-lib", "bash", "coreutils", "dbus", "dxvk", "fontconfig", "freetype", "gawk", "gnutls", "libglvnd", "libx11", "libxcomposite", "libxcursor", "libxext", "libxfixes", "libxi", "libxinerama", "libxkbcommon", "libxrandr", "libxrender", "libxxf86vm", "systemd", "util-linux", "vkd3d-proton", "vulkan-loader", "vulkan-tools", "wayland"]
-makedepends = ["cross-gcc", "mingw", "vulkan-headers", "wayland-scanner", "xorgproto"]
+depends = ["glibc", "ams-release>=0.15", "alsa-lib", "bash", "coreutils", "dbus", "dxvk", "fontconfig", "freetype", "gawk", "gnutls", "libglvnd", "libx11", "libxcomposite", "libxcursor", "libxext", "libxfixes", "libxi", "libxinerama", "libxrandr", "libxrender", "libxxf86vm", "systemd", "util-linux", "vkd3d-proton", "vulkan-loader", "vulkan-tools"]
+makedepends = ["cross-gcc", "mingw", "vulkan-headers", "xorgproto"]
 
 [[source]]
 url = "https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz"
 sha256 = "c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701"
 
+# Для программы сборки, которая делает из неё шрифты Windows. Сама Wine берёт FreeType из AMS.
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/f/freetype/freetype_2.14.2+dfsg.orig.tar.xz"
+sha256 = "9a2bdc2c992fa82a309eccf5e8bcbf2a380a98ba22f9f2ec7e56767739a19a0a"
+
 [build]
 script = '''
 # Сначала программы, которые создают код при сборке: они работают на хосте.
 mkdir tools build
-(cd tools && env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_SYSROOT_DIR CFLAGS=-O2 CXXFLAGS=-O2 LDFLAGS= \
-    ../wine-$version/configure --enable-win64 --without-x --without-freetype --without-mingw && make -j$JOBS __tooldeps__)
+export HOST_FREETYPE=$PWD/host-freetype
+(cd freetype-2.14.2 && env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_SYSROOT_DIR CC=gcc CFLAGS=-O2 LDFLAGS= \
+    ./configure --prefix="$HOST_FREETYPE" --disable-static --without-{zlib,bzip2,png,harfbuzz,brotli} && make -j$JOBS && make install)
+(cd tools && env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_SYSROOT_DIR CFLAGS=-O2 CXXFLAGS=-O2 LDFLAGS="-Wl,-rpath,$HOST_FREETYPE/lib" \
+    FREETYPE_CFLAGS="-I$HOST_FREETYPE/include/freetype2" FREETYPE_LIBS="-L$HOST_FREETYPE/lib -lfreetype" \
+    ../wine-$version/configure --enable-win64 --without-x --without-mingw && make -j$JOBS __tooldeps__)
+# Таблицы букв wrc ищет рядом с собой.
+mkdir -p tools/nls
+ln -sf "$PWD/wine-$version"/nls/*.nls tools/nls/
 
+# Окна идут через Xwayland: драйвер Wayland в Wine 11 запасной, и ему нужна xkbregistry, которой в AMS нет.
 # Новый WoW64: программы на 32 бита работают без 32-битных библиотек Linux.
 cd build
-../wine-$version/configure --prefix=/usr --libdir=/usr/lib --host=$TARGET --build=$HOST --with-wine-tools=../tools \
+../wine-$version/configure --prefix=/usr --libdir=/usr/lib --host=$TARGET --build=$HOST --with-wine-tools=../tools PKG_CONFIG=pkg-config \
     --enable-archs=i386,x86_64 --disable-tests --with-mingw \
-    --with-x --with-wayland --with-vulkan --with-opengl --with-freetype --with-fontconfig --with-gnutls --with-alsa --with-dbus --with-udev \
+    --with-x --with-vulkan --with-opengl --with-freetype --with-fontconfig --with-gnutls --with-alsa --with-dbus --with-udev \
     --without-capi --without-coreaudio --without-cups --without-ffmpeg --without-gphoto --without-gssapi --without-gstreamer \
     --without-krb5 --without-netapi --without-opencl --without-oss --without-pcap --without-pcsclite --without-pulse \
-    --without-sane --without-sdl --without-unwind --without-usb --without-v4l2
+    --without-sane --without-sdl --without-wayland --without-unwind --without-usb --without-v4l2
 make -j$JOBS
 make DESTDIR="$pkgdir" STRIP=true install-lib
 install -m755 "$filesdir/wine" "$pkgdir/usr/bin/wine"

@@ -49,6 +49,8 @@ static int use_d3d11(void) {
     fprintf(out, "d3d11 %x %ls\n", level, about.Description);
     fflush(out);
 
+    // Этот цвет ищет на экране ci/vm.sh: 33cc66.
+    const float colour[] = {0.2f, 0.8f, 0.4f, 1.0f};
     for (;;) {
         MSG message;
         while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
@@ -61,8 +63,7 @@ static int use_d3d11(void) {
         ID3D11RenderTargetView *view;
         IDXGISwapChain_GetBuffer(chain, 0, &IID_ID3D11Texture2D, (void **)&buffer);
         ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)buffer, NULL, &view);
-        // Этот цвет ищет на экране ci/vm.sh: 33cc66.
-        ID3D11DeviceContext_ClearRenderTargetView(context, view, (float[]){0.2f, 0.8f, 0.4f, 1.0f});
+        ID3D11DeviceContext_ClearRenderTargetView(context, view, colour);
         ID3D11RenderTargetView_Release(view);
         ID3D11Texture2D_Release(buffer);
         result = IDXGISwapChain_Present(chain, 1, 0);
