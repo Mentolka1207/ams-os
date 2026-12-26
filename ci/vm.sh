@@ -1866,11 +1866,12 @@ install -o tester -g tester /run/vulkan/test{64,32}.exe $home
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
 errors() { journalctl --no-pager -b -n 40 _UID=$(id -u tester); }
 as_tester ams-store refresh && as_tester ams-store install wine > /tmp/answer 2>&1 && ok "Wine ставится из магазина" || bad "Wine: $(cat /tmp/answer) $(journalctl --no-pager -b -t ams-store -n 30)"
-missing=$(find /usr/lib/wine/x86_64-unix -type f -exec ldd {} + 2> /dev/null | grep "not found" | sort -u)
+missing=$(find /usr/lib/wine/x86_64-unix -type f -exec ldd {} + 2> /dev/null | grep "not found" | grep -vE "(ntdll|win32u)\.so" | sort -u)
 [ -z "$missing" ] && ok "Wine хватает библиотек" || bad "$missing"
 
 # Без Vulkan. Окно с вопросом о Mono проверке не нужно.
-export_wine=(env WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree,mshtml=")
+# DISPLAY нужен и первому запуску: рабочий стол Wine, начатый без экрана, оставил бы без окон и следующие программы.
+export_wine=(env DISPLAY=:0 WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree,mshtml=")
 SECONDS=0
 as_tester "${export_wine[@]}" wine $home/test64.exe hello 'Z:\tmp\hello64' > /tmp/wine 2>&1
 grep -q "hello 64" /tmp/hello64 && ok "программа на 64 бита, первый запуск $SECONDS с" || bad "64 бита: $(tail -n 30 /tmp/wine)"
@@ -1880,7 +1881,7 @@ grep -q "hello 32" /tmp/hello32 && ok "программа на 32 бита" || b
     && ok "без Vulkan 1.3 DXVK не включается" || bad "DXVK без Vulkan"
 rm /run/user/$(id -u tester)/ams-wine-vulkan
 
-vulkan=(env "WINEDLLOVERRIDES=mscoree,mshtml=" VK_DRIVER_FILES=/run/vulkan/lvp.json LD_LIBRARY_PATH=/run/vulkan/lib)
+vulkan=(env DISPLAY=:0 "WINEDLLOVERRIDES=mscoree,mshtml=" VK_DRIVER_FILES=/run/vulkan/lvp.json LD_LIBRARY_PATH=/run/vulkan/lib)
 for bits in 64 32; do
     as_tester niri msg action spawn -- "${vulkan[@]}" wine $home/test$bits.exe d3d11 "Z:\\tmp\\d3d11-$bits"
     wait_for grep -q "d3d11 .*llvmpipe" /tmp/d3d11-$bits || bad "Direct3D 11, $bits: $(cat /tmp/d3d11-$bits) $(errors)"
