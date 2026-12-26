@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Полная проверка: код forge, сборка пакетов, повторяемость, эталонные суммы, образ, загрузка в QEMU.
 # Запуск из любого каталога: ci/check.sh. Нужен mkosi 27, путь можно задать в MKOSI.
+# AMS_OLD_ISO=<ISO прежнего выпуска> проверяет и обновление с него, см. ci/update-test.sh.
 # Первый запуск собирает компилятор и идёт долго, дальше forge берёт готовые пакеты.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -39,15 +40,15 @@ second=$(sums)
 [ "$first" = "$second" ] || { diff <(echo "$first") <(echo "$second") || true; fail "пакеты отличаются"; }
 echo "$second"
 
-step "Репозиторий"
-"$forge" repo
+step "Репозиторий и каталог магазина"
+ci/apps.sh
 
 step "Эталонные суммы"
 # Не сверяются ams-keyring (в нём свой ключ) и nvidia-open (сборка пока не повторяется побайтно).
 reference=ci/hashes-$arch.txt
 if [ -f "$reference" ]; then
-    names=$(bsdtar -xOf "$repo/ams.db" '*/desc' | awk '/^%FILENAME%$/ { getline; print }' \
-        | grep -vE '^(ams-keyring|nvidia-open)-[0-9]' | LC_ALL=C sort)
+    names=$({ bsdtar -xOf "$repo/ams.db" '*/desc'; bsdtar -xOf "$repo/apps.db" '*/desc'; } | awk '/^%FILENAME%$/ { getline; print }' \
+        | grep -vE '^(ams-keyring|nvidia-open)-[0-9]' | LC_ALL=C sort -u)
     [ "$(wc -l <<< "$names")" -gt 100 ] || fail "в базе репозитория подозрительно мало пакетов"
     # shellcheck disable=SC2086  # в именах пакетов нет пробелов
     (cd "$repo" && sha256sum -- $names) > out/hashes.txt
@@ -130,5 +131,10 @@ ci/iso.sh
 
 step "Установка с ISO в QEMU"
 ci/iso-test.sh
+
+if [ -n "${AMS_OLD_ISO:-}" ]; then
+    step "Обновление с прежнего выпуска в QEMU"
+    ci/update-test.sh "$AMS_OLD_ISO"
+fi
 
 printf '\nВсё прошло.\n'

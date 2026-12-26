@@ -5,7 +5,8 @@
 #   ci/vm.sh test   автотест: все части, по нескольку машин сразу, сколько позволит память.
 #                   Упавшая часть не мешает остальным. Одну часть запускает
 #                   ci/vm.sh test и её имя: boot, desktop, power (кнопки питания),
-#                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки),
+#                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки), store (магазин),
+#                   graphics (Vulkan и выбор видеокарты),
 #                   theme (темы), panel (пространства, история уведомлений, трей),
 #                   screens (два экрана), x11 (программы X11), kitty (терминал) или vmware
 # Образ не меняется: каждый запуск работает на временной копии изменений.
@@ -23,7 +24,7 @@ if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
     echo "Машин сразу: $most"
     mkdir -p out/logs
     trap 'trap - INT TERM; kill 0' INT TERM
-    parts=(desktop devices panel apps power boot theme screens x11 kitty vmware)
+    parts=(desktop devices panel apps store graphics power boot theme screens x11 kitty vmware)
     for part in "${parts[@]}"; do
         rm -f "out/logs/part-$part.ok"
         while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n || true; done
@@ -81,7 +82,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=$2
-case $part in boot | desktop | power | devices | apps | theme | panel | screens | x11 | kitty | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in boot | desktop | power | devices | apps | store | graphics | theme | panel | screens | x11 | kitty | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -412,7 +413,7 @@ as_tester niri msg action close-window
 wait_for closed ams-calendar || bad "календарь не закрылся"
 rm $events
 
-# Калькулятор. Примеры счёта проверяет сборка пакета ams-apps, здесь окно с настоящими клавишами в обеих раскладках.
+# Калькулятор. Примеры счёта проверяет сборка его пакета, здесь окно с настоящими клавишами в обеих раскладках.
 # Ответ виден через буфер обмена: Ctrl+C в калькуляторе, вставка в окне foot, которое пишет строки в файл.
 calculator() { opened ams-calculator; }
 no_calculator() { closed ams-calculator; }
@@ -1160,7 +1161,7 @@ for id in dark light; do
     ask shot desk-$id-programs
     ask keys esc
     wait_for eval '! opened ams-calculator' || bad "калькулятор не закрылся"
-    pkill -x -f "/usr/lib/ams-apps/ams-apps calendar"
+    pkill -x -f "/usr/lib/ams-calendar/ams-calendar"
     wait_for eval '! opened ams-calendar' || bad "календарь не закрылся: $(as_tester niri msg windows)"
     as_tester niri msg action focus-column-first
     ask keys meta_l+d
@@ -1549,6 +1550,277 @@ finish
 END
 )
 
+# Магазин. Настоящий каталог лежит рядом с пакетами, поддельный и новые версии создаются прямо в машине.
+store=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+start() { as_tester niri msg action spawn -- "$@"; }
+installed() { pacman -Q "$1" > /dev/null 2>&1; }
+removed() { ! installed "$1"; }
+version() { [ "$(pacman -Q "$1" 2> /dev/null)" = "$1 $2" ]; }
+store_log() { journalctl --no-pager -b -o cat -t ams-store -n 30; }
+# says <что сделать> <часть ответа>: просьба без окна, от пользователя tester.
+says() { as_tester ams-store $1 > /tmp/answer 2>&1; grep -qF "$2" /tmp/answer; }
+fine() { as_tester ams-store "$@" > /tmp/answer 2>&1; }
+server() { echo "Server = $1" > /etc/ams/store.conf; }
+real=$(sed -n 's/^Server = //p' /etc/ams/store.conf)
+
+# Кто может просить.
+su -s /usr/bin/bash nobody -c "curl -s --http0.9 -m 5 --unix-socket /run/ams-store.sock http://localhost/" | grep -q "только тот, кто вошёл" \
+    && ok "тому, кто не за компьютером, отказано" || bad "чужой: $(store_log)"
+says "refresh" "только администратор" && ok "не администратору отказано" || bad "не wheel: $(cat /tmp/answer)"
+usermod -aG wheel tester
+/usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
+
+# Без сети и без каталога.
+server http://10.0.2.2:1
+start ams-store
+wait_for opened ams-store && ok "магазин открывается" || bad "магазин: $(journalctl --no-pager -b -n 40 _UID=$(id -u tester))"
+as_tester niri msg action maximize-column
+sleep 3
+ask shot store-offline
+says "refresh" "Нет связи с магазином" && ok "без сети понятная ошибка" || bad "без сети: $(cat /tmp/answer)"
+says "install ams-calendar" "Каталог ещё не загружен" || bad "без каталога: $(cat /tmp/answer)"
+server "$real"
+for _ in 1 2 3; do ask keys tab; done
+fine refresh && ok "каталог загружен, подпись верна" || bad "каталог: $(cat /tmp/answer) $(store_log)"
+as_tester niri msg action close-window
+wait_for closed ams-store
+start ams-store
+wait_for opened ams-store
+as_tester niri msg action maximize-column
+sleep 3
+ask shot store-list
+
+# Удаление и установка из окна. Первым в списке калькулятор.
+ask keys ret
+sleep 1.5
+ask shot store-page
+echo '[]' > /home/tester/.config/ams/calendar.json
+ask keys tab
+ask keys tab
+ask keys ret
+sleep 1
+ask shot store-remove
+ask keys shift+tab
+ask keys ret
+wait_for removed ams-calculator && [ ! -e /usr/bin/ams-calculator ] && ok "калькулятор удалён из окна" || bad "удаление: $(store_log)"
+sleep 1.5
+ask shot store-removed
+as_tester niri msg action close-window
+wait_for closed ams-store
+click -181 18
+wait_for opened ams-store && ok "кнопка удалённого калькулятора открывает магазин" || bad "кнопка панели: $(as_tester niri msg windows)"
+sleep 3
+ask shot store-from-panel
+ask keys tab
+ask keys ret
+wait_for installed ams-calculator && pacman -Qk ams-calculator && ok "калькулятор поставлен из окна" || bad "установка: $(store_log)"
+sleep 2
+ask shot store-installed
+as_tester niri msg action close-window
+wait_for closed ams-store
+click -181 18
+wait_for opened ams-calculator && ok "кнопка снова открывает калькулятор" || bad "калькулятор: $(as_tester niri msg windows)"
+ask keys esc
+wait_for closed ams-calculator
+fine remove ams-calendar && removed ams-calendar && [ -e /home/tester/.config/ams/calendar.json ] && ok "календарь удалён, события остались" || bad "календарь: $(cat /tmp/answer)"
+as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle calendar
+sleep 1.5
+ask shot store-flyout
+ask keys ret
+wait_for opened ams-store && ok "Enter в месяце под часами открывает магазин" || bad "окно календаря: $(as_tester niri msg windows)"
+as_tester niri msg action close-window
+wait_for closed ams-store
+fine install ams-calendar && installed ams-calendar && ok "календарь поставлен снова" || bad "календарь: $(cat /tmp/answer)"
+[ -z "$(pacman -Qu)" ] && ok "ams-update после магазина обновлять нечего" || bad "pacman -Qu: $(pacman -Qu)"
+
+# Чужие имена.
+for name in less linux ams-store; do says "remove $name" "Такой программы в магазине нет" && installed $name || bad "remove $name: $(cat /tmp/answer)"; done
+for request in "install ../x" "install -Syu" "install a;id" "install A" "install $(printf 'a%.0s' {1..65})" "remove" "install ams-calendar less"; do
+    says "$request" "Непонятная просьба" || bad "$request: $(cat /tmp/answer)"
+done
+ok "служба отвергает чужие имена и лишние слова"
+flock /run/ams-update.lock sleep 4 &
+sleep 0.5
+says "remove ams-calendar" "Сейчас обновляется система" && installed ams-calendar && ok "во время ams-update магазин ждёт" || bad "замок: $(cat /tmp/answer)"
+wait
+
+# Свой каталог. Его ключ система сначала не знает.
+made=/srv/store
+keys=/srv/keys
+mkdir -p $made $keys
+chmod 700 $keys
+export GNUPGHOME=$keys
+gpg --batch --quiet --passphrase "" --quick-gen-key "Store test <store@test>" ed25519 sign never
+gpg --batch --quiet --passphrase "" --quick-gen-key "Stranger <stranger@test>" ed25519 sign never
+sign() { rm -f "$2.sig"; gpg --batch --quiet --local-user "$1" --detach-sign --output "$2.sig" "$2"; }
+# package <имя> <версия> <чей ключ> [зависимости]
+package() {
+    local dir name=$1 version=$2 key=$3 file=$made/$1-$2-any.pkg.tar.zst
+    shift 3
+    dir=$(mktemp -d)
+    mkdir -p $dir/usr/share/applications
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=foot -a %s\n' $name $name > $dir/usr/share/applications/$name.desktop
+    printf '%s = %s\n' pkgname $name pkgbase $name pkgver $version pkgdesc проверка builddate 1 size 4096 arch any > $dir/.PKGINFO
+    [ $# = 0 ] || printf 'depend = %s\n' "$@" >> $dir/.PKGINFO
+    bsdtar -C $dir -cf - .PKGINFO usr | zstd -q -f -o $file
+    sign $key $file
+    repo-add --quiet --sign --key "$(gpg --list-keys --with-colons store@test | awk -F: '/^fpr/ { print $10; exit }')" $made/apps.db.tar.gz $file > /dev/null 2>&1
+    rm -rf $dir
+}
+# catalog <номер> <программа версия AMS>…
+catalog() {
+    local dir list= name version needs
+    dir=$(mktemp -d)
+    echo $1 > $dir/serial
+    printf 'ams-hello\nams-hello-lib\nams-future\nams-liar\nams-stranger\n' > $dir/packages
+    shift
+    printf '%s\n' "$@" > $dir/index
+    while read -r name version needs; do
+        list+=${list:+,}"{\"id\":\"$name\",\"name\":\"$name\",\"summary\":\"Программа для проверки\",\"description\":\"Описание\",\"news\":\"Новое\",\"icon\":\"M4 4h16v16H4z\",\"version\":\"$version\",\"needs\":\"$needs\",\"download\":1000,\"size\":4096,\"shots\":[]}"
+    done < $dir/index
+    echo "{\"apps\":[$list]}" > $dir/catalog.json
+    bsdtar -C $dir -cf - . | zstd -q -f -o $made/catalog.tar.zst
+    sign store@test $made/catalog.tar.zst
+    rm -rf $dir
+}
+release=$(sed -n 's/^VERSION_ID=//p' /etc/os-release)
+soon=$(($(date +%s) + 1000))
+package ams-hello-lib 1-1 store@test
+package ams-hello 1-1 store@test "ams-release>=$release" ams-hello-lib
+package ams-liar 1-1 store@test "ams-release>=99"
+package ams-stranger 1-1 stranger@test
+catalog $soon "ams-hello 1-1 $release" "ams-future 1-1 99.1" "ams-liar 1-1 $release" "ams-stranger 1-1 $release"
+chmod -R a+rX $made
+server file://$made
+says refresh "Подпись каталога не совпала" && fine install ams-calculator || ok "каталог с чужой подписью не принят"
+grep -q ams-calendar /var/lib/ams-store/catalog/index && ok "прежний каталог остался" || bad "каталог пропал"
+unset GNUPGHOME
+gpg --homedir $keys --export store@test > /srv/store.gpg
+pacman-key --add /srv/store.gpg > /dev/null 2>&1 && pacman-key --lsign-key store@test > /dev/null 2>&1 || bad "ключ для проверки"
+export GNUPGHOME=$keys
+fine refresh && ok "каталог со своей подписью принят" || bad "свой каталог: $(cat /tmp/answer) $(store_log)"
+fine install ams-hello && installed ams-hello-lib && ok "программа ставится вместе с библиотекой" || bad "ams-hello: $(cat /tmp/answer) $(store_log)"
+says "install ams-future" "Нужна AMS 99.1 или новее" && ok "сначала просит обновить систему" || bad "ams-future: $(cat /tmp/answer)"
+says "install ams-liar" "Программе нужна более новая AMS" && removed ams-liar && ok "то же, если каталог ошибся" || bad "ams-liar: $(cat /tmp/answer) $(store_log)"
+says "install ams-stranger" "Подпись не совпала" && removed ams-stranger && ok "пакет с чужой подписью не ставится" || bad "ams-stranger: $(cat /tmp/answer) $(store_log)"
+
+# Новая версия видна в окне, обновляет её кнопка.
+package ams-hello 2-1 store@test "ams-release>=$release" ams-hello-lib
+catalog $((soon + 1)) "ams-hello 2-1 $release" "ams-future 1-1 99.1"
+chmod -R a+rX $made
+start ams-store ams-hello
+wait_for opened ams-store
+as_tester niri msg action maximize-column
+sleep 3
+ask shot store-update
+ask keys tab
+ask keys tab
+ask keys ret
+wait_for version ams-hello 2-1 && ok "обновление из окна" || bad "обновление: $(pacman -Q ams-hello) $(store_log)"
+sleep 2
+ask keys tab
+ask keys ret
+wait_for opened ams-hello && ok "кнопка «Открыть»" || bad "открыть: $(as_tester niri msg windows)"
+as_tester niri msg action close-window
+wait_for closed ams-hello
+as_tester niri msg action close-window
+wait_for closed ams-store
+catalog $soon "ams-hello 1-1 $release"
+says refresh "старый каталог" && ok "старый каталог не принят" || bad "старый каталог: $(cat /tmp/answer)"
+fine remove ams-hello && removed ams-hello && removed ams-hello-lib && ok "библиотека уходит вместе с программой" || bad "удаление: $(pacman -Q | grep hello) $(cat /tmp/answer)"
+[ -z "$(ls -A /var/cache/ams-store)" ] && [ "$(ls /var/lib/ams-store)" = catalog ] && ok "лишних файлов не осталось" || bad "остались: $(ls /var/cache/ams-store /var/lib/ams-store)"
+check_qml
+check_units
+finish
+END
+)
+
+# Vulkan и две видеокарты. Рисует lavapipe из recipes/toolchain/test-vulkan, карты это два virtio.
+graphics=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+mkdir -p /var/tmp/vulkan
+ln -s /var/tmp/vulkan /run/vulkan
+tar -C /var/tmp/vulkan -xf /dev/disk/by-id/virtio-test-devices || bad "нет диска с test-vulkan"
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+start() { as_tester niri msg action spawn -- "$@"; }
+errors() { journalctl --no-pager -b -n 30 _UID=$(id -u tester); }
+
+# Драйверы Mesa здесь не найдут своих карт, но загрузиться обязаны.
+missing=$(ldd /usr/lib/libvulkan_{intel,radeon}.so /usr/lib/libVkLayer_MESA_device_select.so | grep "not found")
+[ -z "$missing" ] && ok "драйверам Vulkan хватает библиотек" || bad "$missing"
+as_tester env VK_LOADER_DEBUG=driver,error vulkaninfo --summary > /tmp/vulkan 2>&1
+! grep -iE "failed to (load|open)|undefined symbol|cannot open shared" /tmp/vulkan && grep -q libvulkan_radeon /tmp/vulkan && ok "загрузчик Vulkan видит драйверы" || bad "загрузчик: $(head -n 40 /tmp/vulkan)"
+lavapipe=(env VK_DRIVER_FILES=/run/vulkan/lvp.json LD_LIBRARY_PATH=/run/vulkan/lib)
+as_tester "${lavapipe[@]}" vulkaninfo --summary > /tmp/vulkan 2>&1
+grep -q "deviceName *= llvmpipe" /tmp/vulkan && ok "vulkaninfo: $(sed -n 's/.*apiVersion *= *//p' /tmp/vulkan | head -n 1)" || bad "vulkaninfo: $(tail -n 30 /tmp/vulkan)"
+start "${lavapipe[@]}" /run/vulkan/vkcube --wsi wayland
+wait_for eval "as_tester niri msg windows | grep -qi cube" || bad "куб: $(as_tester niri msg windows) $(errors)"
+sleep 3
+ask shot vulkan-cube
+ask colors 1000
+pgrep -x vkcube > /dev/null && ok "Vulkan рисует в окне Wayland" || bad "куб упал: $(errors)"
+pkill -x vkcube
+as_tester test -r /dev/ntsync -a -w /dev/ntsync && ok "NTSYNC доступен пользователю" || bad "ntsync: $(ls -l /dev/ntsync)"
+
+# Две видеокарты: мощной из одинаковых считается вторая.
+[ -e /dev/dri/renderD129 ] || bad "второй видеокарты нет: $(ls /dev/dri)"
+as_tester ams-gpu cards > /tmp/cards
+[ "$(wc -l < /tmp/cards)" = 2 ] && grep -q "$(printf '\tpower\tvirtio')" /tmp/cards && ok "ams-gpu cards: $(tr '\t\n' '  ' < /tmp/cards)" || bad "карты: $(cat /tmp/cards)"
+address=$(awk '$2 == "power" { print $1 }' /tmp/cards)
+prime="DRI_PRIME=pci-$(tr ':.' '__' <<< "$address")"
+power=/dev/$(basename /sys/bus/pci/devices/$address/drm/renderD*)
+[ -e "/dev/dri/${power##*/}" ] && power=/dev/dri/${power##*/}
+# Узел, на котором рисует программа, и её переменные.
+uses() { ls -l /proc/$(pgrep -x "$1" | head -n 1)/fd | grep -q "$power"; }
+told() { tr '\0' '\n' < /proc/$(pgrep -x "$1" | head -n 1)/environ | grep -qx "$prime"; }
+start kitty
+wait_for opened kitty
+sleep 1
+! told kitty && ! uses kitty && ok "сама программа рисует на экономной" || bad "kitty: $(ls -l /proc/$(pgrep -x kitty | head -n 1)/fd | grep dri)"
+pkill -x kitty; wait_for closed kitty
+start ams-gpu run kitty
+wait_for opened kitty
+sleep 1
+told kitty && uses kitty && ok "ams-gpu run: OpenGL рисует на мощной" || bad "ams-gpu run: $(ls -l /proc/$(pgrep -x kitty | head -n 1)/fd | grep dri)"
+ask shot graphics-run
+pkill -x kitty; wait_for closed kitty
+
+# «Запустить на мощной» из меню.
+ask keys meta_l+d
+sleep 1
+ask type gpu
+sleep 0.5
+ask shot graphics-menu
+ask keys ret
+sleep 1.5
+ask type kitty
+sleep 0.5
+ask shot graphics-menu-programs
+ask keys ret
+wait_for opened kitty && sleep 1 && told kitty && ok "меню запускает на мощной видеокарте" || bad "меню: $(errors)"
+pkill -x kitty; wait_for closed kitty
+
+# Выбор в настройках действует на запуск из обычного меню.
+start ams-settings
+wait_for opened ams-settings
+as_tester niri msg action maximize-column
+sleep 2
+ask keys end
+sleep 1
+ask shot graphics-settings
+END
+)
+
 # run_desktop <имя журнала> <скрипт> [параметры QEMU]
 run_desktop() {
     local log=$1 script=$2
@@ -1602,6 +1874,24 @@ fi
 if wants apps; then
     echo "Файловый менеджер и настройки"
     run_desktop apps "$apps"
+fi
+
+if wants store; then
+    echo "Магазин"
+    [ -f "out/repo/$(uname -m)/catalog.tar.zst.sig" ] || { echo "нет каталога, сначала ci/apps.sh" >&2; exit 1; }
+    run_desktop store "$store"
+fi
+
+if wants graphics; then
+    echo "Vulkan и две видеокарты"
+    cargo build --quiet --locked --release --manifest-path tools/forge/Cargo.toml
+    tools/forge/target/release/forge build test-vulkan > /dev/null
+    package=$(ls -t "out/bootstrap/$(uname -m)"/test-vulkan-[0-9]*.pkg.tar.zst | head -n 1)
+    mkdir "$tmp/vulkan"
+    bsdtar -xf "$package" -C "$tmp/vulkan" --strip-components 3 tools/share/test-vulkan
+    tar -C "$tmp/vulkan" -cf "$tmp/vulkan.tar" .
+    run_desktop graphics "$graphics" -drive "if=none,id=devices,format=raw,readonly=on,file=$tmp/vulkan.tar" \
+        -device virtio-blk-pci,drive=devices,serial=test-devices -device virtio-gpu-gl-pci
 fi
 
 if wants panel; then
