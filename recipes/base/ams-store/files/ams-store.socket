@@ -1,0 +1,9 @@
+[Unit]
+Description=Просьбы «Магазина» поставить или удалить программу
+
+[Socket]
+ListenStream=/run/ams-store.sock
+# Подключиться может любой, кому можно, решает gate.
+SocketMode=0666
+Accept=yes
+MaxConnections=8

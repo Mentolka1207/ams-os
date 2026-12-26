@@ -1,0 +1,24 @@
+[package]
+name = "ams-store"
+version = "1"
+release = 1
+description = "Служба магазина AMS: ставит, обновляет и удаляет программы"
+url = "https://github.com/Mentolka1207/ams-os"
+license = ["MIT"]
+depends = ["glibc", "ams-keyring", "ams-release", "bash", "coreutils", "curl", "gawk", "grep", "libarchive", "pacman", "sed", "systemd", "util-linux", "zstd"]
+makedepends = ["cross-gcc"]
+backup = ["etc/ams/store.conf"]
+
+[build]
+script = '''
+lib=$pkgdir/usr/lib/$name
+install -d "$lib"
+$TARGET-gcc $CFLAGS -std=gnu23 -Wall -Wextra -Werror -o "$lib/gate" "$filesdir/gate.c" $(pkg-config --cflags --libs libsystemd)
+install -m755 "$filesdir/store" "$lib/store"
+install -Dm644 "$filesdir/store.conf" "$pkgdir/etc/ams/store.conf"
+install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$filesdir"/ams-store{.socket,@.service}
+# Работает и после обновления: preset на установленной системе уже не запускается.
+wants=$pkgdir/usr/lib/systemd/system/sockets.target.wants
+install -d "$wants"
+ln -s -t "$wants" ../ams-store.socket
+'''

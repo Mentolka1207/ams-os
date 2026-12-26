@@ -1,0 +1,12 @@
+[Unit]
+Description=Установка программ по просьбе «Магазина»
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/ams-store/gate
+StandardInput=socket
+StandardError=journal
+SyslogIdentifier=ams-store
+# Больше запретов здесь быть не может: pacman меняет систему.
+NoNewPrivileges=yes
+PrivateTmp=yes

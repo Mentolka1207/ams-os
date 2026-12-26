@@ -1,0 +1,149 @@
+#!/usr/bin/bash
+# Работа «Магазина» с правами root. Запускает gate, он уже проверил, кто просит и что имя безопасное.
+#   store refresh             загрузить каталог
+#   store install <программа> поставить или обновить
+#   store remove <программа>  удалить, файлы в /home остаются
+#
+# pacman получает здесь свои настройки, в них только база apps. Поэтому магазин не может обновить часть системы:
+# пакетов системы он не видит. Если программе нужна более новая AMS, она просит ams-release новее и не ставится.
+set -euo pipefail
+export LC_ALL=C.UTF-8 PATH=/usr/bin
+umask 022
+# Окно могли закрыть посреди установки, она всё равно должна закончиться.
+trap '' PIPE
+
+state=/var/lib/ams-store
+catalog=$state/catalog
+cache=/var/cache/ams-store
+work=
+trap '[ -z "$work" ] || rm -rf "$work"' EXIT
+
+say() { printf '%s\n' "$*" 2> /dev/null || true; }
+die() { say "error $*"; exit 0; }
+
+mkdir -p "$state" "$cache"
+work=$(mktemp -d "$state/work.XXXXXX")
+server=$(sed -n 's/^Server *= *//p' /etc/ams/store.conf | tail -n 1)
+[ -n "$server" ] || die "В /etc/ams/store.conf нет адреса магазина"
+
+download() {
+    local code=0
+    curl -fsSL --connect-timeout 15 --max-time 120 --max-filesize 50000000 -o "$work/$1" "$server/$1" >&2 || code=$?
+    case $code in
+        0) ;;
+        22) die "На сервере нет каталога программ. Попробуй позже" ;;
+        23) die "Каталог не записался. Проверь место на диске" ;;
+        *) die "Нет связи с магазином. Проверь сеть" ;;
+    esac
+}
+
+refresh() {
+    local old=0 new
+    exec 8> /run/ams-store.lock
+    flock --wait 120 8 || die "Каталог уже загружается"
+    download catalog.tar.zst
+    download catalog.tar.zst.sig
+    pacman-key --verify "$work/catalog.tar.zst.sig" "$work/catalog.tar.zst" >&2 ||
+        die "Подпись каталога не совпала, он не принят. Попробуй позже"
+    mkdir "$work/catalog"
+    bsdtar --no-same-owner --no-same-permissions -xf "$work/catalog.tar.zst" -C "$work/catalog" >&2 || die "Каталог повреждён"
+    # Старый каталог тоже подписан верно, но подсунуть его вместо нового нельзя.
+    new=$(< "$work/catalog/serial")
+    [ ! -e "$catalog/serial" ] || old=$(< "$catalog/serial")
+    [ "$new" -ge "$old" ] || die "Сервер отдал старый каталог, он не принят"
+    rm -rf "$catalog.old"
+    [ ! -e "$catalog" ] || mv "$catalog" "$catalog.old"
+    mv "$work/catalog" "$catalog"
+    rm -rf "$catalog.old"
+}
+
+# Пакет и нужная ему AMS из строки каталога «программа версия AMS».
+find_app() {
+    [ -e "$catalog/index" ] || die "Каталог ещё не загружен"
+    read -r version needs < <(awk -v name="$1" '$1 == name { print $2, $3 }' "$catalog/index") || die "Такой программы в магазине нет"
+}
+
+lock_system() {
+    case $(findmnt -no FSROOT /) in
+        /@previous) die "Сейчас загружена система до обновления. Перезагрузи компьютер" ;;
+        /@failed) die "После отката нужна перезагрузка" ;;
+    esac
+    exec 9> /run/ams-update.lock
+    flock --nonblock 9 || die "Сейчас обновляется система или ставится другая программа. Попробуй позже"
+}
+
+# Ошибки pacman понятными словами, полный текст остаётся в журнале: journalctl -t ams-store.
+run_pacman() {
+    if systemd-inhibit --what=shutdown:sleep --who="Магазин" --why="Ставится или удаляется программа" \
+        pacman --config "$work/pacman.conf" --cachedir "$cache" --noconfirm --noprogressbar "$@" > "$work/log" 2>&1; then
+        cat "$work/log" >&2
+        return
+    fi
+    cat "$work/log" >&2
+    case $(< "$work/log") in
+        *"unable to lock database"*) die "Сейчас работает pacman. Попробуй позже" ;;
+        *"unable to satisfy dependency 'ams-release"*) die "Программе нужна более новая AMS. Сначала обнови систему: sudo ams-update" ;;
+        *"failed retrieving file"* | *"failed to synchronize"*) die "Программа не загрузилась. Проверь сеть и попробуй ещё раз" ;;
+        *"invalid or corrupted"* | *signature*) die "Подпись не совпала, ничего не изменено" ;;
+        *"not enough free disk space"*) die "На диске мало места" ;;
+        *"could not satisfy dependencies"*) die "Программе не хватает частей системы. Сначала обнови её: sudo ams-update" ;;
+        *) die "Не получилось. Подробности: journalctl -t ams-store" ;;
+    esac
+}
+
+configure() {
+    cat > "$work/pacman.conf" <<END
+[options]
+HoldPkg = pacman glibc systemd
+Architecture = auto
+CheckSpace
+ParallelDownloads = 5
+DownloadUser = alpm
+SigLevel = Required
+[apps]
+Server = $server
+END
+    chmod 755 "$work"
+}
+
+install_app() {
+    local name=$1 version needs installed release found
+    find_app "$name"
+    release=$(sed -n 's/^VERSION_ID=//p' /etc/os-release)
+    [ "$(vercmp "$release" "$needs")" -ge 0 ] || die "Нужна AMS $needs или новее. Сначала обнови систему: sudo ams-update"
+    lock_system
+    configure
+    say "progress Загружаю"
+    run_pacman -Sy
+    found=$(pacman --config "$work/pacman.conf" -Sp --print-format '%n %v' "apps/$name" 2>&2 | awk -v name="$name" '$1 == name { print $2 }') || true
+    [ -z "$found" ] || [ "$found" = "$version" ] || die "Каталог устарел. Открой магазин заново"
+    installed=$(pacman -Q "$name" 2> /dev/null | cut -d' ' -f2) || true
+    [ -z "$installed" ] || [ "$(vercmp "$version" "$installed")" -ge 0 ] || die "Уже стоит более новая версия"
+    run_pacman -Sw "apps/$name"
+    say "progress Устанавливаю"
+    run_pacman -S --needed "apps/$name"
+    rm -rf "${cache:?}"/*
+}
+
+remove_app() {
+    local name=$1 version needs extra mode=-Rs
+    find_app "$name"
+    lock_system
+    configure
+    pacman -Q "$name" > /dev/null 2>&1 || die "Программа уже удалена"
+    say "progress Удаляю"
+    # Вместе с программой уходят её библиотеки, но только те, что пришли из магазина.
+    extra=$(pacman -Rsp --print-format '%n' "$name" 2> /dev/null) || extra=
+    while read -r package; do
+        grep -qxF "$package" "$catalog/packages" || mode=-R
+    done <<< "$extra"
+    run_pacman "$mode" "$name"
+}
+
+case ${1:-} in
+    refresh) refresh ;;
+    install) install_app "$2" ;;
+    remove) remove_app "$2" ;;
+    *) exit 2 ;;
+esac
+say ok
