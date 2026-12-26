@@ -88,6 +88,33 @@ sealed record ColorTheme(string Id, string Name, bool Light, IReadOnlyDictionary
         orderby contrast
         select (text, back, contrast);
 
+    // Стекло. Панель считает так же, см. ams-shell, common/Theme.qml.
+
+    /// <summary>Плотность слоёв, которые лежат на стеклянном окне: карточка, кнопка, то, что под мышью или выбрано.</summary>
+    public const double CardShare = 0.5, RaisedShare = 0.6, HoverShare = 0.7;
+
+    /// <summary>
+    /// Плотность стеклянного окна и цвета надписей на нём. За стеклом могут быть любые обои, поэтому надписи сверяются с белыми и чёрными:
+    /// цвет, которому не хватает контраста 4,5 к 1, сдвигается к цвету текста. Не хватает самому тексту: стекло становится плотнее.
+    /// </summary>
+    public (double Sheet, IReadOnlyDictionary<string, string> Text) Glass()
+    {
+        string[] Backs(double sheet) => [..
+            from behind in new[] { "#000000", "#ffffff" }
+            let window = Mix(behind, this["night"], sheet)
+            from under in new[] { window, Mix(window, this["surface"], CardShare) }
+            from back in new[] { under, Mix(under, this["raised"], RaisedShare), Mix(under, this["hover"], HoverShare) }
+            select back];
+        static double Worst(string color, string[] backs) => backs.Min(back => Contrast(color, back));
+        var enough = Math.Min(4.5, Worst(this["text"], Backs(1)));
+        var step = 37;
+        while (step < 50 && Worst(this["text"], Backs(step / 50.0)) < enough)
+            step++;
+        var worst = Backs(step / 50.0);
+        return (step / 50.0, new[] { "text", "muted", "accent", "warm", "danger" }.ToDictionary(key => key, key =>
+            Enumerable.Range(0, 50).Select(i => Mix(this[key], this["text"], i / 50.0)).FirstOrDefault(color => Worst(color, worst) >= 4.5) ?? this["text"]));
+    }
+
     // Файлы для программ, которые JSON не читают
 
     /// <summary>Рамки окон. Кроме цветов, ничего не меняет: выключенная рамка не включится.</summary>

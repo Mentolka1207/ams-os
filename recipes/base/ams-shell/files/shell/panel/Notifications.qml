@@ -42,6 +42,17 @@ Scope {
         color: "transparent"
         WlrLayershell.namespace: "ams-notifications"
         WlrLayershell.layer: WlrLayer.Overlay
+        BackgroundEffect.blurRegion: Theme.glass ? area : null
+
+        // Карточек не больше пяти, промежутки между ними не размываются.
+        Region {
+            id: area
+            Region { item: cards.shown[0] ?? null; radius: Theme.radius }
+            Region { item: cards.shown[1] ?? null; radius: Theme.radius }
+            Region { item: cards.shown[2] ?? null; radius: Theme.radius }
+            Region { item: cards.shown[3] ?? null; radius: Theme.radius }
+            Region { item: cards.shown[4] ?? null; radius: Theme.radius }
+        }
 
         Column {
             id: column
@@ -49,6 +60,10 @@ Scope {
             spacing: 8
 
             Repeater {
+                id: cards
+                property var shown: []
+                onItemAdded: (index, item) => shown = [...shown, item]
+                onItemRemoved: (index, item) => shown = shown.filter(card => card !== item)
                 // Новые сверху. Больше пяти сразу не показываем, остальные появятся, когда закроются эти.
                 model: [...server.trackedNotifications.values].reverse().slice(0, 5)
 

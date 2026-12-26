@@ -23,20 +23,30 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    // Слой во весь экран, размывается только место под карточкой.
+    BackgroundEffect.blurRegion: Theme.glass ? area : null
+
+    Region {
+        id: area
+        item: card
+        radius: Theme.radius
+    }
+
     MouseArea {
         anchors.fill: parent
         onClicked: Flyouts.close()
     }
 
     Rectangle {
+        id: card
         x: root.at >= 0 ? Math.max(8, Math.min(parent.width - width - 8, Math.round(root.at - width / 2)))
             : root.centered ? Math.round((parent.width - width) / 2) : parent.width - width - 8
         y: Theme.panelHeight + 8
         width: root.cardWidth
         height: column.implicitHeight + 32
         radius: Theme.radius
-        color: Theme.night
-        border.color: Theme.line
+        color: Theme.sheet
+        border.color: Theme.edge
 
         // Щелчок по самому окну его не закрывает.
         MouseArea {

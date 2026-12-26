@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Ams;
 
@@ -17,6 +18,9 @@ sealed class App : Application
     readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(100) };
     static Func<Window> create = null!;
     ColorTheme? shown;
+    bool shownGlass;
+    /// <summary>Прозрачного окна может не получиться, тогда оно плотное, а не чёрное.</summary>
+    bool opaque;
 
     /// <summary>В папке настроек что-то изменилось: выбрана другая тема, исправлен файл.</summary>
     public static event Action? SettingsChanged;
@@ -24,7 +28,18 @@ sealed class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        Show(Themes.User.Current().Theme);
+        // Заголовок окна рисует Avalonia, цвета он берёт отсюда.
+        foreach (var (name, brush) in new[]
+        {
+            ("TitleBarBackgroundBrush", "Sheet"), ("CaptionButtonForeground", "Text"), ("CaptionButtonBackground", "Hover"), ("CaptionButtonBorderBrush", "Raised"),
+            ("CaptionButtonCloseBackground", "Hover"), ("CaptionButtonCloseBorderBrush", "Raised"),
+            ("TextControlBackground", "Field"), ("TextControlBackgroundPointerOver", "Field"), ("TextControlBackgroundFocused", "Field"),
+            ("TextControlForeground", "Text"), ("TextControlForegroundPointerOver", "Text"), ("TextControlForegroundFocused", "Text"),
+            ("TextControlPlaceholderForeground", "Muted"), ("TextControlPlaceholderForegroundPointerOver", "Muted"), ("TextControlPlaceholderForegroundFocused", "Muted"),
+            ("ComboBoxBackground", "Field"), ("ComboBoxBackgroundPointerOver", "Raised"), ("ComboBoxBackgroundPressed", "Raised"), ("ComboBoxForeground", "Text"),
+        })
+            Resources[name] = Resources[brush];
+        Refresh();
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -43,6 +58,14 @@ sealed class App : Application
             Watch(Path.GetDirectoryName(ShellConfig.User.Path)!);
             Watch(Themes.User.Folder);
             desktop.MainWindow = create();
+            desktop.MainWindow.Opened += (sender, _) =>
+            {
+                // Субпиксельное сглаживание на прозрачном даёт цветную кайму. Заголовок окна лежит рядом с окном, в общем родителе.
+                for (var visual = (Visual?)sender; visual != null; visual = visual.GetVisualParent())
+                    TextOptions.SetTextRenderingMode(visual, TextRenderingMode.Antialias);
+                opaque = ((Window)sender!).ActualTransparencyLevel != WindowTransparencyLevel.Transparent;
+                Refresh();
+            };
             // Настройки по ссылке могут лежать в другой папке, за ней не следим.
             desktop.MainWindow.Activated += (_, _) => Refresh();
         }
@@ -68,20 +91,40 @@ sealed class App : Application
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
-    void Refresh() => Show(Themes.User.Current().Theme);
-
-    void Show(ColorTheme theme)
+    void Refresh()
     {
-        if (shown != null && shown.Light == theme.Light && ColorTheme.Keys.All(key => shown[key] == theme[key]))
+        bool glass;
+        try { glass = ShellConfig.User.LoadGlass(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { glass = true; }
+        Show(Themes.User.Current().Theme, glass && !opaque);
+    }
+
+    void Show(ColorTheme theme, bool glass)
+    {
+        if (shown != null && shownGlass == glass && shown.Light == theme.Light && ColorTheme.Keys.All(key => shown[key] == theme[key]))
             return;
-        shown = theme;
+        (shown, shownGlass) = (theme, glass);
         void Set(string name, string color) => ((SolidColorBrush)Resources[name]!).Color = Color.Parse(color);
-        foreach (var key in new[] { "night", "surface", "raised", "hover", "line", "text", "muted", "accent", "warm", "danger" })
-            Set(char.ToUpperInvariant(key[0]) + key[1..], theme[key]);
+        // Доля непрозрачности: на обычном окне все слои плотные.
+        void Layer(string name, string color, double share) => Set(name, $"#{(int)Math.Round((glass ? share : 1) * 255):x2}{color[1..]}");
+        var (sheet, text) = glass ? theme.Glass() : (1, theme.Colors);
+        Set("Night", theme["night"]);
+        Set("Surface", theme["surface"]);
+        Layer("Sheet", theme["night"], sheet);
+        Layer("Card", theme["surface"], ColorTheme.CardShare);
+        Layer("Field", theme["surface"], ColorTheme.CardShare);
+        Layer("Raised", theme["raised"], ColorTheme.RaisedShare);
+        Layer("Hover", theme["hover"], ColorTheme.HoverShare);
+        Layer("Line", theme["line"], ColorTheme.HoverShare);
+        foreach (var key in new[] { "text", "muted", "accent", "warm", "danger" })
+            Set(char.ToUpperInvariant(key[0]) + key[1..], text[key]);
+        // Светлый край и тень карточек есть только у стекла.
+        Set("Edge", !glass ? "#00000000" : theme.Light ? "#b3ffffff" : "#33ffffff");
+        Resources["CardShadow"] = glass ? BoxShadows.Parse(theme.Light ? "0 3 12 0 #1f101828" : "0 3 12 0 #33000000") : default(BoxShadows);
         // На этих кнопках текст цвета фона, поэтому под мышью они от фона только удаляются.
         var away = theme.Light ? "#000000" : "#ffffff";
-        Set("AccentHover", ColorTheme.Mix(theme["accent"], away, 0.3));
-        Set("DangerHover", ColorTheme.Mix(theme["danger"], away, 0.3));
+        Set("AccentHover", ColorTheme.Mix(text["accent"], away, 0.3));
+        Set("DangerHover", ColorTheme.Mix(text["danger"], away, 0.3));
         Set("Shade", theme.Light ? "#80101828" : "#b3" + theme["night"][1..]);
 
         // Стандартные поля, списки и полосы прокрутки берут цвета отсюда.

@@ -854,7 +854,7 @@ sleep 0.5
 ask keys ret
 sleep 1
 ask shot files-denied
-ask sees 0b1220 1000
+ask sees 121b2c 1000
 ask keys esc
 close ams-files
 
@@ -1020,7 +1020,8 @@ start ams-settings
 wait_for opened ams-settings
 sleep 2
 ask shot settings-broken
-ask sees ff8b8b 100
+# Красный на стекле: светлее, чем в самой теме.
+ask sees f7afb2 100
 [ "$(cat $settings)" = '{ сломано' ] && ok "испорченные настройки не перезаписаны" || bad "настройки: $(cat $settings)"
 close ams-settings
 echo "{}" > $settings
@@ -1046,7 +1047,15 @@ start ams-settings
 wait_for opened ams-settings || bad "настройки не открылись"
 sleep 1.5
 ask shot theme-dark
-for _ in 1 2 3; do ask keys tab; done
+# Стекло включено сразу, а выключается в настройках. Дальше части с точными цветами, для них окна плотные.
+wait_for shell '"glass":"0.74 ' && ok "панель стеклянная, плотность и цвета как в ColorTheme.Glass" || bad "стекло: $(shell_state)"
+for _ in 1 2 3 4 5; do ask keys tab; done
+ask keys spc
+wait_for grep -q '"glass": false' $config/shell.json && wait_for shell '"glass":null' && ok "стеклянные окна выключаются" || bad "выключатель стекла: $(cat $config/shell.json) $(shell_state)"
+sleep 1.5
+ask shot theme-opaque
+ask sees 0b1220 20000
+for _ in 1 2; do ask keys shift+tab; done
 ask keys down
 wait_for grep -q '"theme": "light"' $config/shell.json && night "#f6f8fb" && ok "светлая тема выбрана в настройках, панель сменила цвета" || bad "светлая: $(cat $config/shell.json) $(shell_state)"
 wait_for grep -q 0b62a8 $config/colors/niri.kdl && wait_for grep -q f6f8fbff $config/colors/fuzzel.ini && ok "цвета для niri и fuzzel записаны" || bad "цвета: $(ls -R $config)"

@@ -4,6 +4,12 @@
   <Application.Resources>
     <SolidColorBrush x:Key="Night" Color="#0b1220" />
     <SolidColorBrush x:Key="Surface" Color="#121b2c" />
+    <!-- Слои стекла: само окно, карточка на нём, поле ввода, светлый край. На обычном окне они плотные. -->
+    <SolidColorBrush x:Key="Sheet" Color="#0b1220" />
+    <SolidColorBrush x:Key="Card" Color="#121b2c" />
+    <SolidColorBrush x:Key="Field" Color="#121b2c" />
+    <SolidColorBrush x:Key="Edge" Color="#00000000" />
+    <BoxShadows x:Key="CardShadow">0 0 0 0 #00000000</BoxShadows>
     <SolidColorBrush x:Key="Raised" Color="#1e2a40" />
     <SolidColorBrush x:Key="Hover" Color="#2a3a57" />
     <SolidColorBrush x:Key="Line" Color="#2b3b58" />
@@ -20,9 +26,23 @@
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Window">
-      <Setter Property="Background" Value="{StaticResource Night}" />
+      <!-- Размытие за окном делает niri, правило для окон ams-* в ams-shell, ams.kdl. -->
+      <Setter Property="TransparencyLevelHint" Value="Transparent" />
+      <Setter Property="Background" Value="{StaticResource Sheet}" />
       <Setter Property="Foreground" Value="{StaticResource Text}" />
       <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="WindowDrawnDecorations:has-border /template/ Border#PART_WindowBorder">
+      <!-- Рамка шириной в точку лежит вне окна, без цвета через неё были бы видны чистые обои. -->
+      <Setter Property="BorderBrush" Value="{StaticResource Sheet}" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource Card}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Edge}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="16" />
     </Style>
     <Style Selector="Button">
       <Setter Property="Background" Value="{StaticResource Raised}" />
@@ -86,13 +106,19 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="CornerRadius" Value="8" />
     </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBoxItem:selected:focus /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Hover}" />
+    </Style>
     <!-- Сюда упадут файлы, если отпустить кнопку мыши. -->
     <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
       <Setter Property="Background" Value="{StaticResource Hover}" />
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
     <Style Selector="ListBox.drop">
-      <Setter Property="Background" Value="{StaticResource Surface}" />
+      <Setter Property="Background" Value="{StaticResource Card}" />
     </Style>
     <Style Selector="local|Icon">
       <Setter Property="Width" Value="18" />

@@ -44,6 +44,11 @@ sealed class ShellConfig(string path)
     /// <summary>Имя выбранной темы, пустое, если её не выбирали.</summary>
     public string LoadTheme() => Read()["theme"] is JsonValue text && text.TryGetValue(out string? id) ? id : "";
 
+    /// <summary>Стеклянные окна и панель. Пока их не выключили, они есть.</summary>
+    public bool LoadGlass() => Read()["glass"] is not JsonValue value || !value.TryGetValue(out bool glass) || glass;
+
+    public void SetGlass(bool glass) => Set("glass", JsonValue.Create(glass));
+
     public void SetTheme(string id) => Set("theme", JsonValue.Create(id));
 
     public void SetWallpaper(string file) => Set("wallpaper", JsonValue.Create(file));

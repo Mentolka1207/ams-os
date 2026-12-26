@@ -8,8 +8,14 @@ PanelWindow {
     anchors { left: true; right: true; top: true }
     implicitHeight: Theme.panelHeight
     readonly property int trayPlaces: width < 1000 ? 3 : 6
-    color: Theme.surface
+    color: Theme.bar
     WlrLayershell.namespace: "ams-panel"
+    BackgroundEffect.blurRegion: Theme.glass ? area : null
+
+    Region {
+        id: area
+        item: root.contentItem
+    }
 
     Workspaces {
         id: workspaces

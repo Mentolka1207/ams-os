@@ -35,7 +35,7 @@
           <UniformGrid x:Name="Weekdays" Grid.Row="1" Columns="7" />
           <UniformGrid x:Name="Days" Grid.Row="2" Columns="7" Rows="6" MinHeight="240" />
         </Grid>
-        <Border x:Name="DayPart" Background="{StaticResource Surface}" CornerRadius="12" Padding="16">
+        <Border x:Name="DayPart" Classes="card">
           <Grid x:Name="DayRows" RowDefinitions="Auto,*,Auto">
             <TextBlock x:Name="DayTitle" Classes="title" TextWrapping="Wrap" Margin="0,0,0,8" />
             <Panel Grid.Row="1" MinHeight="60">

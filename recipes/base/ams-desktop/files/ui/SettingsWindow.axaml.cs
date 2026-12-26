@@ -70,6 +70,7 @@ sealed partial class SettingsWindow : Window
                 LockBox.ItemsSource = choices.Select(value => value == 0 ? "Никогда" : "Через " + Names.Count(value, "минуту", "минуты", "минут")).ToList();
             }
             LockBox.SelectedIndex = choices.IndexOf(minutes);
+            GlassSwitch.IsChecked = config.LoadGlass();
             ReloadThemes();
             ReloadGraphics();
         }
@@ -176,6 +177,15 @@ sealed partial class SettingsWindow : Window
         {
             var id = palettes[ThemeBox.SelectedIndex].Id;
             await Save(() => config.SetTheme(id));
+        }
+    }
+
+    async void OnGlass(object? sender, RoutedEventArgs e)
+    {
+        if (!loading)
+        {
+            var glass = GlassSwitch.IsChecked == true;
+            await Save(() => config.SetGlass(glass));
         }
     }
 

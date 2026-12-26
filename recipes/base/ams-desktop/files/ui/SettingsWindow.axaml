@@ -1,13 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:Ams" x:Class="Ams.SettingsWindow" Title="Настройки"
         Width="560" Height="640" MinWidth="280" MinHeight="260" CanMinimize="False">
-  <Window.Styles>
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{StaticResource Surface}" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="16" />
-    </Style>
-  </Window.Styles>
   <Panel>
     <ScrollViewer x:Name="Page" Focusable="True" FocusAdorner="{x:Null}">
       <StackPanel Spacing="12" Margin="12" MaxWidth="560">
@@ -56,6 +49,8 @@
               <Button x:Name="ThemeEdit" Content="Изменить цвета…" Click="OnThemeEdit" />
               <Button x:Name="ThemeDelete" Content="Удалить" Click="OnThemeDelete" />
             </WrapPanel>
+            <ToggleSwitch x:Name="GlassSwitch" Content="Стеклянные окна" OnContent="Панель и программы AMS просвечивают" OffContent="Панель и программы AMS непрозрачные"
+                          IsCheckedChanged="OnGlass" />
           </StackPanel>
         </Border>
         <Border x:Name="GraphicsCard" Classes="card" IsVisible="False">
@@ -73,7 +68,7 @@
       </StackPanel>
     </ScrollViewer>
 
-    <Grid x:Name="Picker" IsVisible="False" RowDefinitions="Auto,*,Auto" Background="{StaticResource Night}">
+    <Grid x:Name="Picker" IsVisible="False" RowDefinitions="Auto,*,Auto">
       <Grid ColumnDefinitions="Auto,Auto,*" Margin="8">
         <Button Classes="flat" ToolTip.Tip="К настройкам (Esc)" Click="OnPickerClose"><local:Icon Kind="back" /></Button>
         <Button x:Name="PickerUp" Classes="flat" Grid.Column="1" ToolTip.Tip="На уровень выше (Backspace)" Click="OnPickerUp"><local:Icon Kind="up" /></Button>

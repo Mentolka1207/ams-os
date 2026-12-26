@@ -70,6 +70,7 @@ ShellRoot {
             return JSON.stringify({
                 theme: Theme.chosen,
                 night: Theme.colors.night,
+                glass: Theme.look ? Theme.look.sheet + " " + Theme.look.muted + " " + Theme.look.danger : null,
                 layout: Niri.layoutCode,
                 // Видимое пространство в скобках, требующее внимания с восклицательным знаком.
                 workspaces: Quickshell.screens.map(screen => screen.name + ": " + Niri.workspacesOn(screen.name).map(workspace =>

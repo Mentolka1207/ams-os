@@ -2,13 +2,9 @@
         xmlns:local="using:Ams" x:Class="Ams.StoreWindow" Title="Магазин"
         Width="720" Height="600" MinWidth="280" MinHeight="260" CanMinimize="False">
   <Window.Styles>
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{StaticResource Surface}" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="16" />
-    </Style>
     <Style Selector="ListBox#Apps ListBoxItem">
-      <Setter Property="Background" Value="{StaticResource Surface}" />
+      <Setter Property="Background" Value="{StaticResource Card}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Edge}" />
       <Setter Property="CornerRadius" Value="12" />
       <Setter Property="Padding" Value="14" />
       <Setter Property="Margin" Value="0,0,0,8" />

@@ -111,7 +111,7 @@ sealed class ThemeEditor : UserControl
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(12), HorizontalAlignment = HorizontalAlignment.Right, Children = { save, cancel } };
         Grid.SetRow(page, 1);
         Grid.SetRow(buttons, 2);
-        Content = new Grid { RowDefinitions = new("Auto,*,Auto"), Background = App.Brush("Night"), Children = { top, page, buttons } };
+        Content = new Grid { RowDefinitions = new("Auto,*,Auto"), Children = { top, page, buttons } };
     }
 
     /// <summary>Кусочек панели и окна в новых цветах.</summary>

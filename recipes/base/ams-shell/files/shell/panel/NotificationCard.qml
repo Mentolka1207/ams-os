@@ -12,8 +12,8 @@ Rectangle {
     width: parent?.width ?? 0
     height: content.implicitHeight + 28
     radius: Theme.radius
-    color: Theme.night
-    border.color: critical ? Theme.warm : Theme.line
+    color: Theme.sheet
+    border.color: critical ? Theme.warm : Theme.edge
 
     Timer {
         interval: Math.max(1000, root.timeout)

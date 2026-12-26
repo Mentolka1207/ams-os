@@ -209,6 +209,26 @@ Check("темы: копия, правка, удаление", () =>
     return changed && second.Id != copy.Id && taken.Id == "dark-2" && config.LoadTheme() == "dark" && themes.List().Count == 4
         && File.ReadAllText(config.Path).Contains("своё");
 });
+Check("стекло: надписи читаются на любых обоях", () => new[] { ColorTheme.Dark, Fresh("gl1").Load("light") }.All(theme =>
+{
+    var (sheet, text) = theme.Glass();
+    // Считается отдельно от самой темы: все слои на белых, серых и чёрных обоях.
+    return sheet is >= 0.7 and < 0.8 && text["text"] == theme["text"] && new[] { "#000000", "#808080", "#ffffff" }.All(behind =>
+    {
+        var window = ColorTheme.Mix(behind, theme["night"], sheet);
+        var card = ColorTheme.Mix(window, theme["surface"], ColorTheme.CardShare);
+        return new[] { window, card }.All(under => new[] { under, ColorTheme.Mix(under, theme["raised"], ColorTheme.RaisedShare), ColorTheme.Mix(under, theme["hover"], ColorTheme.HoverShare) }
+            .All(back => text.Values.All(color => ColorTheme.Contrast(color, back) >= 4.5)));
+    });
+}));
+Check("стекло: бледная тема становится плотной, выключатель запоминается", () =>
+{
+    var pale = ColorTheme.Dark with { Colors = new Dictionary<string, string>(ColorTheme.Dark.Colors) { ["text"] = "#808890", ["muted"] = "#606870" } };
+    var config = new ShellConfig(At("gl2", "shell.json"));
+    var before = config.LoadGlass();
+    config.SetGlass(false);
+    return pale.Glass().Sheet > ColorTheme.Dark.Glass().Sheet && before && !config.LoadGlass();
+});
 Check("темы: готовую не изменить и не удалить", () =>
 {
     var themes = Fresh("th2");
