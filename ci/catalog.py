@@ -45,6 +45,20 @@ while queue:
     system.add(name)
     queue += recipes[name].get("depends", [])
 
+def archive_of(name):
+    package = recipes[name]
+    return next(iter(repo.glob(f"{name}-{package['version']}-{package['release']}-*.pkg.tar.zst")), None)
+
+
+def libraries(name, found):
+    """Пакеты магазина, которые придут вместе с программой."""
+    for dep in map(dep_name, recipes[name].get("depends", [])):
+        if dep not in system and dep not in found:
+            found.add(dep)
+            libraries(dep, found)
+    return found
+
+
 files = {}
 apps, index, packages = [], [], []
 for name, package in recipes.items():
@@ -64,8 +78,7 @@ for name, package in recipes.items():
             fail(f"{name}: {dep} нет в установленной AMS, перенеси рецепт в recipes/apps или добавь пакет в ams-install")
     if needs is None:
         fail(f"{name}: в depends нужна строка ams-release>=<версия AMS, для которой собрана программа>")
-    archive = next(iter(repo.glob(f"{name}-{version}-*.pkg.tar.zst")), None)
-    if archive is None:
+    if archive_of(name) is None:
         fail(f"{name}: пакет {version} не собран")
     packages.append(name)
     store = package["dir"] / "store"
@@ -82,9 +95,14 @@ for name, package in recipes.items():
     for shot in sorted(store.glob("*.png")):
         files[f"{name}/{shot.name}"] = shot.read_bytes()
         shots.append(f"{name}/{shot.name}")
-    info = subprocess.run(["bsdtar", "-xOf", archive, ".PKGINFO"], check=True, capture_output=True, text=True).stdout
-    size = int(re.search(r"^size = (\d+)$", info, re.M)[1])
-    apps.append({"id": name, **app, "version": version, "needs": needs, "download": archive.stat().st_size, "size": size, "shots": shots})
+    download = size = 0
+    for archive in map(archive_of, [name, *libraries(name, set())]):
+        if archive is None:
+            fail(f"{name}: не собраны библиотеки программы")
+        info = subprocess.run(["bsdtar", "-xOf", archive, ".PKGINFO"], check=True, capture_output=True, text=True).stdout
+        size += int(re.search(r"^size = (\d+)$", info, re.M)[1])
+        download += archive.stat().st_size
+    apps.append({"id": name, **app, "version": version, "needs": needs, "download": download, "size": size, "shots": shots})
     index.append(f"{name} {version} {needs}\n")
 
 apps.sort(key=lambda app: app["name"])
