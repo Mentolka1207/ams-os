@@ -35,9 +35,14 @@ Singleton {
         commands.flush();
     }
 
+    // Программу могли удалить в «Магазине», тогда он и откроется на её странице.
+    function openProgram(program, argument = "") {
+        Quickshell.execDetached(["bash", "-c", 'if command -v "$1" > /dev/null; then exec "$1" ${2:+"$2"}; else exec ams-store "$1"; fi', "bash", program, argument]);
+    }
+
     function toggleCalculator() {
         if (calculator === null)
-            Quickshell.execDetached(["ams-calculator"]);
+            openProgram("ams-calculator");
         else
             Quickshell.execDetached(["niri", "msg", "action", "close-window", "--id", String(calculator)]);
     }

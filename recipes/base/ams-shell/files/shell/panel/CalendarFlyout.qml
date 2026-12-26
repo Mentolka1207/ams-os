@@ -1,5 +1,5 @@
 import QtQuick
-import Quickshell
+import Quickshell.Io
 import qs.common
 
 // Маленький месяц под часами: листают стрелки, клавиши влево и вправо и колесо мыши.
@@ -9,13 +9,24 @@ Flyout {
     centered: true
     cardWidth: 340
     onVisibleChanged: {
+        program.reload();
         Calendar.show(0);
         month.forceActiveFocus();
     }
 
     function openCalendar() {
-        Quickshell.execDetached(["ams-calendar", Events.key(Calendar.selected)]);
+        Niri.openProgram("ams-calendar", Events.key(Calendar.selected));
         Flyouts.close();
+    }
+
+    // Программу могли удалить в «Магазине».
+    FileView {
+        id: program
+        property bool installed: true
+        path: "/usr/share/applications/ams-calendar.desktop"
+        printErrors: false
+        onLoaded: installed = true
+        onLoadFailed: installed = false
     }
 
     Item {
@@ -175,7 +186,7 @@ Flyout {
     }
 
     ListRow {
-        text: "Открыть календарь"
+        text: program.installed ? "Открыть календарь" : "Установить календарь"
         icon: "next"
         onClicked: root.openCalendar()
     }
