@@ -1,0 +1,73 @@
+[package]
+name = "test-vulkan"
+version = "1"
+release = 1
+description = "Vulkan на процессоре и вращающийся куб для ci/vm.sh, в систему не попадает"
+license = ["MIT", "Apache-2.0"]
+bootstrap = true
+makedepends = ["cross-gcc", "glibc", "glslang", "libx11", "libxcb", "qt-host", "vulkan-headers", "vulkan-loader", "wayland", "wayland-protocols", "wayland-scanner"]
+
+# Видеокарты с Vulkan в QEMU нет. Рисует lavapipe из Mesa, ему нужна LLVM: вместо часа её сборки готовые пакеты Ubuntu.
+# Launchpad хранит их всегда, обычные серверы Ubuntu старые версии удаляют.
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/mesa-vulkan-drivers_25.2.8-0ubuntu0.24.04.5_amd64.deb"
+sha256 = "899f3708357e1cec871de41f34ab62303ea003f1fff2a41999b792af5e09e065"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libllvm20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+sha256 = "f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libedit2_3.1-20230828-1build1_amd64.deb"
+sha256 = "3afbc8ddf835049dd4d88275b9d13680e4c4cdd59e191cbd63424152cc08e00e"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb"
+sha256 = "c5a065f85c1e6f605741e365e40cad71c3ceb0e85e2791400bd35b8896e12ad1"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libtinfo6_6.4+20240113-1ubuntu2.2_amd64.deb"
+sha256 = "b67a6df2bdab61d273eabebd208bb6a3fb12618a390a067e1ee305a409ff03d9"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libbsd0_0.12.1-1build1.1_amd64.deb"
+sha256 = "f3857b0863ac5cfd4263e9bf6cfb1d4be88d5321e4070d5bc2b62b0949e6c86f"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libicu74_74.2-1ubuntu3.3_amd64.deb"
+sha256 = "8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0"
+
+[[source]]
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/libmd0_1.1.0-2build1.1_amd64.deb"
+sha256 = "e5ba01d3c41f256aaf57ec59aa0554857162e3e7f97cdfbff1ed2c0e8d720ee7"
+
+[[source]]
+git = "https://github.com/KhronosGroup/Vulkan-Tools"
+tag = "vulkan-sdk-1.4.370.0"
+commit = "3013c784b9227d953e405510c176fe6145c01da4"
+
+# Отсюда только wayland.xml.
+[[source]]
+url = "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/wayland_1.26.0.orig.tar.xz"
+sha256 = "64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3"
+
+[build]
+script = '''
+out=$pkgdir/tools/share/$name
+install -d "$out/lib" ubuntu
+for deb in *.deb; do
+    bsdtar -xOf "$deb" 'data.tar*' | bsdtar -xf - -C ubuntu
+done
+find ubuntu -name 'lib*.so*' ! -name 'libvulkan_*' -exec cp -P -t "$out/lib" {} +
+find ubuntu -name libvulkan_lvp.so -exec cp -t "$out/lib" {} +
+echo '{ "file_format_version": "1.0.0", "ICD": { "library_path": "/run/vulkan/lib/libvulkan_lvp.so", "api_version": "1.4.318" } }' > "$out/lvp.json"
+
+sed -i -e "s|\${WAYLAND_CLIENT_PATH}/wayland.xml|$(echo "$srcdir"/wayland-*/protocol/wayland.xml)|" \
+    -e 's|${WAYLAND_SCANNER_EXECUTABLE}|/tools/bin/wayland-scanner|' Vulkan-Tools-*/cube/CMakeLists.txt
+export PKG_CONFIG_LIBDIR=/sysroot/usr/lib/pkgconfig:/sysroot/usr/share/pkgconfig:/tools/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR=/sysroot
+cmake -S Vulkan-Tools-* -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
+    -D CMAKE_BUILD_TYPE=Release -D CMAKE_SKIP_INSTALL_RPATH=ON -D BUILD_VULKANINFO=OFF -D BUILD_CUBE=ON -D BUILD_ICD=OFF \
+    -D BUILD_TESTS=OFF -D BUILD_WSI_DIRECTFB_SUPPORT=OFF
+ninja -C build -j$JOBS
+install -m755 "$(find build/cube -name vkcube -type f)" "$out/vkcube"
+'''
