@@ -46,8 +46,8 @@ enum Cmd {
     Pending { packages: Vec<String> },
     /// Подписать пакеты и обновить базу репозитория pacman.
     Repo,
-    /// Показать исходники пакетов системы: пакет, лицензия, файл. Чего нет в кэше, скачивается.
-    Sources,
+    /// Показать исходники названных пакетов или всех: пакет, лицензия, файл. Чего нет в кэше, скачивается.
+    Sources { packages: Vec<String> },
 }
 
 fn find_root() -> Result<PathBuf> {
@@ -114,8 +114,11 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Repo => builder::update_repo(&env, &recipes)?,
-        Cmd::Sources => {
-            for r in recipes.iter().filter(|r| !r.package.bootstrap) {
+        Cmd::Sources { packages } => {
+            let wanted = |r: &&recipe::Recipe| {
+                !r.package.bootstrap && (packages.is_empty() || packages.contains(&r.package.name))
+            };
+            for r in recipes.iter().filter(wanted) {
                 for s in &r.sources {
                     let file = source::fetch(s, &env.root.join("out/cache"))?;
                     println!(

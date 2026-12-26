@@ -39,6 +39,14 @@ pub struct Package {
     /// Настройки, которые обновление не должно затирать: пути без ведущего `/`.
     #[serde(default)]
     pub backup: Vec<String>,
+    /// Прежние пакеты, вместо которых обновление ставит этот.
+    #[serde(default)]
+    pub replaces: Vec<String>,
+    #[serde(default)]
+    pub conflicts: Vec<String>,
+    /// Программа магазина, которая входит и в саму AMS.
+    #[serde(default)]
+    pub preinstalled: bool,
 }
 
 /// `native`: пакет зависит от процессора, `any`: одинаков для всех.
@@ -144,6 +152,19 @@ impl Recipe {
         Ok(recipe)
     }
 
+    /// Программа магазина: рецепты из каталога apps.
+    pub fn in_store(&self) -> bool {
+        self.dir
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|group| group == "apps")
+    }
+
+    /// Программы магазина попадают в базу системы, только если стоят в ней с самого начала.
+    pub fn in_system(&self) -> bool {
+        !self.package.bootstrap && (!self.in_store() || self.package.preinstalled)
+    }
+
     pub fn full_version(&self) -> String {
         format!("{}-{}", self.package.version, self.package.release)
     }
@@ -174,7 +195,10 @@ impl Recipe {
                 "управляющий символ в поле: {value:?}"
             );
         }
-        for dep in p.depends.iter().chain(&p.makedepends) {
+        for dep in [&p.depends, &p.makedepends, &p.replaces, &p.conflicts]
+            .into_iter()
+            .flatten()
+        {
             ensure!(
                 is_valid_name(dep_name(dep)) && !dep.chars().any(|c| c.is_control() || c == ' '),
                 "недопустимая зависимость: {dep:?}"

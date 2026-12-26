@@ -405,6 +405,8 @@ fn pkginfo(recipe: &Recipe, arch: &str, epoch: u64) -> String {
     );
     for (key, values) in [
         ("license", &p.license),
+        ("replaces", &p.replaces),
+        ("conflict", &p.conflicts),
         ("depend", &p.depends),
         ("backup", &p.backup),
     ] {
@@ -461,46 +463,55 @@ fn check_layout(pkg: &Path, recipe: &Recipe) -> Result<()> {
     Ok(())
 }
 
-/// Пересобирает базу репозитория из пакетов, у которых есть рецепт.
+/// Пересобирает базы репозитория из пакетов, у которых есть рецепт: ams для системы, apps для магазина.
 pub fn update_repo(env: &Env, recipes: &[Recipe]) -> Result<()> {
-    let repo = env.repo_dir();
-    let mut packages = Vec::new();
-    for r in recipes.iter().filter(|r| !r.package.bootstrap) {
-        let path = env.package_path(r);
-        if path.is_file() {
-            packages.push(path);
-        }
-    }
+    let ready = |wanted: fn(&Recipe) -> bool| -> Vec<PathBuf> {
+        recipes
+            .iter()
+            .filter(|r| wanted(r))
+            .map(|r| env.package_path(r))
+            .filter(|path| path.is_file())
+            .collect()
+    };
+    let system = ready(Recipe::in_system);
     ensure!(
-        !packages.is_empty(),
+        !system.is_empty(),
         "в {} нет собранных пакетов",
-        repo.display()
+        env.repo_dir().display()
     );
-
     let key = signing_key(env)?;
-    for package in &packages {
-        sign(env, &key, package)?;
-    }
+    write_database(env, &key, "ams", &system)?;
+    write_database(env, &key, "apps", &ready(Recipe::in_store))
+}
 
+fn write_database(env: &Env, key: &str, name: &str, packages: &[PathBuf]) -> Result<()> {
+    let repo = env.repo_dir();
+    for package in packages {
+        sign(env, key, package)?;
+    }
     for suffix in ["db", "files"] {
         for ext in ["", ".tar.gz", ".tar.gz.old"] {
             for sig in ["", ".sig"] {
-                let old = repo.join(format!("ams.{suffix}{ext}{sig}"));
+                let old = repo.join(format!("{name}.{suffix}{ext}{sig}"));
                 if old.symlink_metadata().is_ok() {
                     fs::remove_file(old)?;
                 }
             }
         }
     }
+    if packages.is_empty() {
+        return Ok(());
+    }
     let status = Command::new("repo-add")
-        .args(["--quiet", "--sign", "--key", &key, "ams.db.tar.gz"])
-        .args(&packages)
+        .args(["--quiet", "--sign", "--key", key])
+        .arg(format!("{name}.db.tar.gz"))
+        .args(packages)
         .env("GNUPGHOME", &env.keys)
         .current_dir(&repo)
         .status()
         .context("не найден repo-add (пакет pacman)")?;
     ensure!(status.success(), "repo-add завершился с ошибкой, {status}");
-    println!("репозиторий ams: пакетов {}, ключ {key}", packages.len());
+    println!("репозиторий {name}: пакетов {}, ключ {key}", packages.len());
     Ok(())
 }
 
@@ -642,7 +653,7 @@ mod tests {
     fn pkginfo_has_the_fields_pacman_needs() {
         let r = Recipe::parse(
             "[package]\nname = \"a\"\nversion = \"1\"\nrelease = 2\ndescription = \"d\"\n\
-             license = [\"MIT\", \"BSD\"]\ndepends = [\"b>=1\"]\n[build]\nscript = \"true\"\n",
+             license = [\"MIT\", \"BSD\"]\ndepends = [\"b>=1\"]\nreplaces = [\"c\"]\nconflicts = [\"d\"]\n[build]\nscript = \"true\"\n",
         )
         .unwrap();
         let info = pkginfo(&r, "x86_64", 7);
@@ -653,6 +664,8 @@ mod tests {
             "builddate = 7",
             "license = BSD",
             "depend = b>=1",
+            "replaces = c",
+            "conflict = d",
         ] {
             assert!(info.lines().any(|l| l == line), "нет строки {line}");
         }
