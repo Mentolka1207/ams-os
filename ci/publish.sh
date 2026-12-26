@@ -48,6 +48,8 @@ if [ -n "${AMS_COPY:-}" ]; then
 fi
 if [ "$(state "$tag")" = none ]; then
     gh release create "$tag" --draft --target "$(git rev-parse HEAD)" --title "AMS ${tag#v}" --notes "$(cat <<END
+$(cat "docs/releases/$tag.md" 2> /dev/null)
+
 Пакеты AMS. Установленная система берёт их отсюда командой \`sudo ams-update\`.
 
 - Исходники: [выпуск sources](https://github.com/$github/releases/tag/sources), соответствие пакетам в \`sources.txt\`. Рецепты и патчи: этот же репозиторий на теге $tag.
