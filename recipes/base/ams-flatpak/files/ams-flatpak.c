@@ -86,6 +86,8 @@ static char *explain(const GError *error) {
     if (error->domain == G_RESOLVER_ERROR || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_HOST_NOT_FOUND)
         || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_HOST_UNREACHABLE) || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NETWORK_UNREACHABLE)
         || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CONNECTION_REFUSED) || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT)
+        // Без сети flatpak говорит только, что программы в списке нет.
+        || (g_error_matches(error, FLATPAK_ERROR, FLATPAK_ERROR_REF_NOT_FOUND) && !g_network_monitor_get_network_available(g_network_monitor_get_default()))
         || strstr(error->message, "resolve host") || strstr(error->message, "connect to server"))
         return g_strdup("Нет связи с Flathub");
     if (g_error_matches(error, FLATPAK_ERROR, FLATPAK_ERROR_OUT_OF_SPACE) || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE))

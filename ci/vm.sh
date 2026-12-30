@@ -2298,8 +2298,10 @@ wait_for saved && ok "страница сохранена: $(saved | head -n 1)"
 flat flatpak run --command=sh com.brave.Browser -c '[ -S "${PULSE_SERVER#unix:}" ]' && ok "сокет звука виден в песочнице" || bad "звук: $(flat flatpak run --command=env com.brave.Browser | grep -i pulse)"
 as_tester systemctl --user is-active pipewire-pulse.socket pipewire-pulse.service
 du -sh /home/tester/.local/share/flatpak
-[ "$(flat flatpak run --command=sh com.brave.Browser -c 'echo $LANG; date +%A -d 2026-12-30' | tr '\n' ' ')" = "ru_RU.UTF-8 среда " ] && ok "программы Flatpak говорят по-русски" || bad "язык: $(flat flatpak run --command=sh com.brave.Browser -c 'echo $LANG; date +%A; locale -a' 2>&1 | head -n 20)"
-# Магазин с настоящим каталогом.
+[ "$(flat flatpak run --command=sh com.brave.Browser -c 'echo $LANG; date +%A -d 2026-12-30' | tr '\n' ' ')" = "ru_RU.UTF-8 Среда " ] && ok "программы Flatpak говорят по-русски" || bad "язык: $(flat flatpak run --command=sh com.brave.Browser -c 'echo $LANG; date +%A; locale -a' 2>&1 | head -n 20)"
+# Магазин с настоящим каталогом. Уведомление закрыло бы часть окна.
+for i in {1..9}; do as_tester env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus gdbus call --session --dest org.freedesktop.Notifications \
+    --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification $i > /dev/null 2>&1; done
 as_tester niri msg action spawn -- ams-store flathub
 store() { as_tester niri msg windows | grep -q 'App ID: "ams-store"'; }
 wait_for store || bad "магазин не открылся"
@@ -2315,6 +2317,12 @@ ask keys ret
 sleep 15
 ask shot flathub-page
 ps -o rss,etimes,cmd -C ams-desktop
+as_tester niri msg action close-window
+sleep 1
+# Каталог уже загружен: сколько его читать, видно по снимку.
+as_tester niri msg action spawn -- ams-store flathub
+wait_for store && sleep 3
+ask shot flathub-store-again
 as_tester niri msg action close-window
 # Удалённый Brave не возвращается.
 as_tester /usr/lib/ams-flatpak/ams-flatpak remove app/com.brave.Browser/x86_64/stable | tail -n 1

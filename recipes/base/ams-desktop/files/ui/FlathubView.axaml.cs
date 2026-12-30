@@ -265,7 +265,7 @@ sealed partial class FlathubView : UserControl
         Shots.IsVisible = false;
         PageIcon.File = app.Icon;
         PageSummary.Text = app.Summary;
-        PageMaker.Text = (app.Developer != "" ? app.Developer + (app.Verified ? ", автор подтверждён" : "") : app.Verified ? "Автор подтверждён" : "Автор не указан")
+        PageMaker.Text = (app.Developer != "" ? app.Developer.TrimEnd('.') + (app.Verified ? ", автор подтверждён" : "") : app.Verified ? "Автор подтверждён" : "Автор не указан")
             + (app.License.StartsWith("LicenseRef-proprietary") ? ". Закрытая программа" : app.License != "" && !app.License.StartsWith("LicenseRef") ? ". Лицензия " + app.License : "");
         PageText.Text = app.Description;
         TextCard.IsVisible = app.Description != "";
