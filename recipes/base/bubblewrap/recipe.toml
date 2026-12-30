@@ -1,0 +1,23 @@
+[package]
+name = "bubblewrap"
+version = "0.13.1"
+release = 1
+description = "Песочница для программ, команда bwrap"
+url = "https://github.com/containers/bubblewrap"
+license = ["LGPL-2.0-or-later"]
+depends = ["glibc", "libcap"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz"
+sha256 = "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d"
+
+[build]
+script = '''
+cd "$name-$version"
+# Без setuid: песочницу обычному пользователю даёт ядро.
+meson setup build --cross-file /build/cross.ini --prefix=/usr --libdir=lib --buildtype=release --wrap-mode=nodownload \
+    -D man=disabled -D selinux=disabled -D tests=false -D bash_completion=disabled -D zsh_completion=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

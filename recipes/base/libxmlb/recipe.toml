@@ -1,0 +1,27 @@
+[package]
+name = "libxmlb"
+version = "0.3.30"
+release = 1
+description = "Быстрый поиск по XML, нужен AppStream"
+url = "https://github.com/hughsie/libxmlb"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "glib2", "xz", "zstd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/hughsie/libxmlb/releases/download/0.3.30/libxmlb-0.3.30.tar.xz"
+sha256 = "2cb894b873aac5fc9e9b6228d4e795f7236d16e429ed2de8f95179a131be3a68"
+
+[build]
+script = '''
+cd "$name-$version"
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+END
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D gtkdoc=false -D introspection=false -D tests=false -D stemmer=false -D cli=false -D lzma=enabled -D zstd=enabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

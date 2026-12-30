@@ -1,0 +1,40 @@
+[package]
+name = "xdg-desktop-portal"
+version = "1.22.2"
+release = 1
+description = "Просьбы программ из песочницы к системе: файлы, ссылки, уведомления, тема"
+url = "https://flatpak.github.io/xdg-desktop-portal/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "bubblewrap", "dbus", "fuse3", "gdk-pixbuf", "glib2", "json-glib", "libgudev", "pipewire", "systemd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/flatpak/xdg-desktop-portal/releases/download/1.22.2/xdg-desktop-portal-1.22.2.tar.xz"
+sha256 = "f2e13b816eccca84d3986fc4cd7fd64234fdd2a2d13b45f76e6ccde30a257473"
+
+[build]
+script = '''
+cd "$name-$version"
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+bwrap = '/usr/bin/bwrap'
+gdbus-codegen = '/sysroot/usr/bin/gdbus-codegen'
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+glib-compile-resources = ['/sysroot/usr/lib/ld-linux-x86-64.so.2', '--library-path', '/sysroot/usr/lib', '/sysroot/usr/bin/glib-compile-resources']
+END
+# GStreamer здесь проверяет только звуковой файл, приложенный к уведомлению. В AMS его нет, и ams-portal
+# принимает уведомления без звука, поэтому эту проверку не собираем. Каждая правка обязана подойти.
+edit() {
+    cp "$1" "$srcdir/before"
+    sed -i "$2" "$1"
+    ! cmp -s "$1" "$srcdir/before" || { echo "правка не подошла: $2"; exit 1; }
+}
+edit meson.build "/^gst_pbutils_dep = /d"
+edit src/meson.build "/^xdp_validate_sound = executable(/,/^)/d"
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --libdir=lib \
+    --libexecdir=lib/xdg-desktop-portal --buildtype=release --wrap-mode=nodownload \
+    -D geoclue=disabled -D gudev=enabled -D systemd=enabled -D flatpak-interfaces=disabled \
+    -D documentation=disabled -D man-pages=disabled -D tests=disabled
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

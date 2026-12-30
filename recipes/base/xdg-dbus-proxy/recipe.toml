@@ -1,0 +1,22 @@
+[package]
+name = "xdg-dbus-proxy"
+version = "0.1.9"
+release = 1
+description = "Фильтр D-Bus для программ в песочнице"
+url = "https://github.com/flatpak/xdg-dbus-proxy"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "glib2"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/flatpak/xdg-dbus-proxy/releases/download/0.1.9/xdg-dbus-proxy-0.1.9.tar.xz"
+sha256 = "5450dda586ec3bb3ca709d311e845487883faa3b09cf562608d7e84f4311dced"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --libdir=lib --buildtype=release --wrap-mode=nodownload \
+    -D man=disabled -D tests=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

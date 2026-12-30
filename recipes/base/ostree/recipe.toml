@@ -1,0 +1,30 @@
+[package]
+name = "ostree"
+version = "2026.8"
+release = 1
+description = "Хранилище файлов с историей и подписями, на нём работает Flatpak"
+url = "https://ostreedev.github.io/ostree/"
+license = ["LGPL-2.0-or-later"]
+depends = ["glibc", "ca-certificates", "curl", "fuse3", "glib2", "gpgme", "libarchive", "libe2p", "openssl", "systemd", "util-linux", "xz", "zlib"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://github.com/ostreedev/ostree/releases/download/v2026.8/libostree-2026.8.tar.xz"
+sha256 = "d21add5ffaabfdbacfe267be3d6dfefb739935f07ae8e105ff0d3c1c32c6efb9"
+
+[build]
+script = '''
+cd "libostree-$version"
+export GPGRT_CONFIG=/sysroot/usr/bin/gpgrt-config GLIB_MKENUMS=/sysroot/usr/bin/glib-mkenums
+# Загрузка самой AMS через OSTree не нужна, только хранилище для Flatpak. curl в AMS собран без HTTP/2.
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --libexecdir=/usr/lib --host=$TARGET --build=$HOST --disable-static \
+    --with-curl --without-soup --without-soup3 --with-openssl --with-gpgme --without-composefs --without-avahi --without-selinux \
+    --disable-http2 --disable-introspection --disable-gtk-doc --disable-man --disable-rofiles-fuse --disable-glibtest \
+    --without-systemdsystemunitdir --without-systemdsystemgeneratordir
+make -j$JOBS
+make DESTDIR="$pkgdir" install
+cd "$pkgdir"
+find usr/lib -name '*.la' -delete
+# Части для загрузки системы из OSTree: загрузчик AMS о них не знает.
+rm -r etc/grub.d usr/lib/libostree usr/lib/ostree usr/lib/tmpfiles.d usr/share/bash-completion
+'''

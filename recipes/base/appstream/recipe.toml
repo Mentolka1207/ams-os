@@ -1,0 +1,35 @@
+[package]
+name = "appstream"
+version = "1.2.4"
+release = 1
+description = "Описания программ в каталогах вроде Flathub"
+url = "https://www.freedesktop.org/wiki/Distributions/AppStream/"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "curl", "glib2", "libfyaml", "libxml2", "libxmlb", "systemd", "zstd"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://www.freedesktop.org/software/appstream/releases/AppStream-1.2.4.tar.xz"
+sha256 = "2c47e781e9c51962bb4b37e5f016aa975f39be016d880878c5778215a737e551"
+
+[build]
+script = '''
+cd "AppStream-$version"
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+glib-compile-resources = ['/sysroot/usr/lib/ld-linux-x86-64.so.2', '--library-path', '/sysroot/usr/lib', '/sysroot/usr/bin/glib-compile-resources']
+END
+# Команда appstreamcli не нужна, а описание для неё при кросс-сборке требует такую же программу на хосте.
+cp data/meson.build "$srcdir/before"
+sed -i '/^# Do not rely on an exe wrapper/,/^# install appstream.conf/d' data/meson.build
+! cmp -s data/meson.build "$srcdir/before" || { echo "правка не подошла"; exit 1; }
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --libdir=lib --sysconfdir=/etc \
+    --buildtype=release --wrap-mode=nodownload \
+    -D tools=false -D stemming=false -D gir=false -D docs=false -D apidocs=false -D install-docs=false -D man=false \
+    -D bash-completion=false -D display-detection=none
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+cd "$pkgdir"
+rm -r usr/share/installed-tests
+'''

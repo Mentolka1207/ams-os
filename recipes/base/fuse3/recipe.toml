@@ -1,0 +1,27 @@
+[package]
+name = "fuse3"
+version = "3.18.3"
+release = 1
+description = "Файловые системы в программах пользователя, команда fusermount3"
+url = "https://github.com/libfuse/libfuse"
+license = ["GPL-2.0-only", "LGPL-2.1-only"]
+depends = ["glibc"]
+makedepends = ["cross-gcc"]
+backup = ["etc/fuse.conf"]
+
+[[source]]
+url = "https://github.com/libfuse/libfuse/releases/download/fuse-3.18.3/fuse-3.18.3.tar.gz"
+sha256 = "bcd19582c5e30f7fe45dd86a5540e998590aa01903afc7ebcbeea6c8ac5421ee"
+
+[build]
+script = '''
+cd "fuse-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib --sysconfdir=/etc \
+    --buildtype=release --wrap-mode=nodownload \
+    -D examples=false -D tests=false -D useroot=false -D initscriptdir= -D enable-io-uring=false \
+    -D udevrulesdir=/usr/lib/udev/rules.d
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+# Подключать и отключать свои файловые системы может обычный пользователь.
+chmod 4755 "$pkgdir/usr/bin/fusermount3"
+'''

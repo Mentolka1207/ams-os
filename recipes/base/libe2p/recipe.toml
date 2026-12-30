@@ -1,0 +1,27 @@
+[package]
+name = "libe2p"
+version = "1.47.4"
+release = 1
+description = "Атрибуты файлов Linux, часть e2fsprogs, нужна OSTree"
+url = "https://e2fsprogs.sourceforge.net/"
+license = ["LGPL-2.0-or-later", "MIT"]
+depends = ["glibc"]
+makedepends = ["cross-gcc", "util-linux"]
+
+[[source]]
+url = "https://mirrors.edge.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v1.47.4/e2fsprogs-1.47.4.tar.xz"
+sha256 = "fd5bf388cbdbe006a3d3b318d983b2948382440acc85a87f1e7d108653e8db0b"
+
+[build]
+script = '''
+cd "e2fsprogs-$version"
+# libuuid и libblkid уже есть в util-linux. Программ для ext4 здесь нет, только библиотека.
+./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --host=$TARGET --build=$HOST --enable-elf-shlibs \
+    --disable-libuuid --disable-libblkid --disable-uuidd --disable-fsck --disable-nls
+make -j$JOBS libs
+make -C lib/e2p DESTDIR="$pkgdir" install
+# Описания структур ext2, без них e2p.h не прочесть.
+install -Dm644 -t "$pkgdir/usr/include/ext2fs" lib/ext2fs/ext2_{fs,types}.h
+cd "$pkgdir"
+rm usr/lib/libe2p.a
+'''

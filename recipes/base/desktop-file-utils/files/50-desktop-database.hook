@@ -1,0 +1,11 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/share/applications/*.desktop
+
+[Action]
+Description = Обновляю список программ для файлов и ссылок...
+When = PostTransaction
+Exec = /usr/bin/update-desktop-database --quiet

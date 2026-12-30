@@ -1,0 +1,24 @@
+[package]
+name = "shared-mime-info"
+version = "2.5.1"
+release = 1
+description = "Типы файлов по имени и содержимому"
+url = "https://gitlab.freedesktop.org/xdg/shared-mime-info"
+license = ["GPL-2.0-or-later"]
+depends = ["glibc", "glib2", "libxml2"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+git = "https://gitlab.freedesktop.org/xdg/shared-mime-info"
+tag = "2.5.1"
+commit = "fd8ab89c20093f1bfba8fa9e302ba584fffd0fd7"
+
+[build]
+script = '''
+cd "$name-$version"
+meson setup build --cross-file /build/cross.ini --prefix=/usr --libdir=lib --buildtype=release --wrap-mode=nodownload \
+    -D build-tests=false -D build-spec=false -D update-mimedb=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+install -Dm644 "$filesdir/50-mime-database.hook" "$pkgdir/usr/share/libalpm/hooks/50-mime-database.hook"
+'''

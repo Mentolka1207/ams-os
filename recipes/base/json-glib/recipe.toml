@@ -1,0 +1,29 @@
+[package]
+name = "json-glib"
+version = "1.10.8"
+release = 1
+description = "JSON для программ на GLib"
+url = "https://gitlab.gnome.org/GNOME/json-glib"
+license = ["LGPL-2.1-or-later"]
+depends = ["glibc", "glib2"]
+makedepends = ["cross-gcc"]
+
+[[source]]
+url = "https://download.gnome.org/sources/json-glib/1.10/json-glib-1.10.8.tar.xz"
+sha256 = "55c5c141a564245b8f8fbe7698663c87a45a7333c2a2c56f06f811ab73b212dd"
+
+[build]
+script = '''
+cd "$name-$version"
+# Программы на Python из пакета glib2: на хосте их нет.
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+END
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --libdir=lib \
+    --buildtype=release --wrap-mode=nodownload \
+    -D introspection=disabled -D documentation=disabled -D man=false -D tests=false -D conformance=false \
+    -D nls=disabled -D installed_tests=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+'''

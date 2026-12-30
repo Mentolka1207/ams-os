@@ -1,0 +1,42 @@
+[package]
+name = "flatpak"
+version = "1.18.6"
+release = 1
+description = "Программы в песочнице, в том числе с Flathub"
+url = "https://flatpak.org/"
+license = ["LGPL-2.1-or-later"]
+depends = [
+    "glibc", "appstream", "bash", "bubblewrap", "curl", "dbus", "desktop-file-utils", "fuse3", "gdk-pixbuf", "glib2", "gnupg", "gpgme",
+    "hicolor-icon-theme", "json-glib", "libarchive", "libcap", "libseccomp", "libxau", "libxml2", "ostree", "shared-mime-info", "systemd",
+    "wayland", "xdg-dbus-proxy", "zstd",
+]
+makedepends = ["cross-gcc", "wayland-protocols", "wayland-scanner"]
+
+[[source]]
+url = "https://github.com/flatpak/flatpak/releases/download/1.18.6/flatpak-1.18.6.tar.xz"
+sha256 = "a822afacfc3a36196dbf7fa567f8d366114779564146903fceef0805b5147a14"
+
+[build]
+script = '''
+cd "$name-$version"
+cat > "$srcdir/tools.ini" <<END
+[binaries]
+gdbus-codegen = '/sysroot/usr/bin/gdbus-codegen'
+glib-mkenums = '/sysroot/usr/bin/glib-mkenums'
+END
+# Генератор кода Wayland работает на хосте и лежит в /tools, см. recipes/toolchain/wayland-scanner.
+export PKG_CONFIG_PATH_FOR_BUILD=/tools/lib/pkgconfig
+unset PKG_CONFIG_SYSROOT_DIR
+# Без system-helper: ему нужен polkit. Программы ставятся пользователю, для всех сразу их ставит root.
+meson setup build --cross-file /build/cross.ini --cross-file "$srcdir/tools.ini" --prefix=/usr --sbindir=bin --libdir=lib \
+    --libexecdir=lib/flatpak --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
+    -D system_helper=disabled -D system_bubblewrap=/usr/bin/bwrap -D system_dbus_proxy=/usr/bin/xdg-dbus-proxy \
+    -D system_fusermount=/usr/bin/fusermount3 -D wayland_security_context=enabled -D xauth=enabled -D seccomp=enabled \
+    -D systemd=enabled -D libzstd=enabled -D dconf=disabled -D malcontent=disabled -D selinux_module=disabled \
+    -D gir=disabled -D gtkdoc=disabled -D docbook_docs=disabled -D man=disabled -D tests=false
+ninja -C build -j$JOBS
+DESTDIR="$pkgdir" ninja -C build install
+cd "$pkgdir"
+# Отладка на Python и дополнения для чужих оболочек. Папки программ в XDG_DATA_DIRS добавляет systemd, см. 60-flatpak.
+rm -r etc/profile.d usr/bin/flatpak-{bisect,coredumpctl} usr/share/{fish,zsh}
+'''
