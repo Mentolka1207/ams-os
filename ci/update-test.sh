@@ -45,7 +45,7 @@ sha256sum -c /home/maxim/calendar.sum && ok "calendar.json не изменилс
 for name in ams-desktop ams-calendar ams-calculator ams-store ams-graphics ams-flatpak ams-portal flatpak xdg-desktop-portal; do pacman -Qk $name > /dev/null || bad "нет $name"; done
 # Вход в учётную запись, которая была до обновления: Flathub подключается сам, сеть для этого не нужна.
 systemctl start user@1000
-as_maxim() { runuser -u maxim -- env XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+as_maxim() { su maxim -c "XDG_RUNTIME_DIR=/run/user/1000 ${*@Q}"; }
 for _ in {1..40}; do as_maxim systemctl --user is-active --quiet ams-flathub && break; sleep 0.5; done
 [ "$(as_maxim flatpak remotes --user --columns=name)" = flathub ] && ok "Flathub подключён и после обновления" || bad "Flathub: $(as_maxim systemctl --user status ams-flathub)"
 as_maxim systemctl --user show-environment | grep -q "^XDG_DATA_DIRS=/home/maxim/.local/share/flatpak/exports/share:" && ok "программы Flatpak попадут в меню" || bad "окружение: $(as_maxim systemctl --user show-environment)"

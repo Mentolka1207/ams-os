@@ -475,6 +475,22 @@ static gboolean write_folders(GError **error) {
     return g_file_set_contents(file, text->str, -1, error);
 }
 
+// Сама AMS говорит по-русски без LANG, а программам Flatpak он нужен, иначе они английские. Чужие настройки не трогаем.
+static gboolean write_language(FlatpakInstallation *installation, GError **error) {
+    const char *now = g_getenv("LANG");
+    if (now && *now && !g_str_has_prefix(now, "C.") && !g_str_equal(now, "C") && !g_str_equal(now, "POSIX"))
+        return TRUE;
+    g_autofree char *extra = flatpak_installation_get_config(installation, "extra-languages", cancel, NULL);
+    if ((!extra || !*extra) && !flatpak_installation_set_config_sync(installation, "extra-languages", "ru", cancel, error))
+        return FALSE;
+    g_autofree char *folder = g_build_filename(g_get_user_data_dir(), "flatpak", "overrides", NULL);
+    g_autofree char *file = g_build_filename(folder, "global", NULL);
+    if (g_file_test(file, G_FILE_TEST_EXISTS))
+        return TRUE;
+    g_mkdir_with_parents(folder, 0755);
+    return g_file_set_contents(file, "[Environment]\nLANG=ru_RU.UTF-8\n", -1, error);
+}
+
 static gboolean setup(FlatpakInstallation *installation, const char *file, GError **error) {
     if (!write_folders(error))
         return FALSE;
@@ -488,7 +504,8 @@ static gboolean setup(FlatpakInstallation *installation, const char *file, GErro
         return FALSE;
     g_autoptr(GBytes) data = g_bytes_new(text, size);
     g_autoptr(FlatpakRemote) remote = flatpak_remote_new_from_file(FLATHUB, data, error);
-    return remote && flatpak_installation_add_remote(installation, remote, TRUE, cancel, error) && g_file_set_contents(stamp, "", 0, error);
+    return remote && flatpak_installation_add_remote(installation, remote, TRUE, cancel, error) && write_language(installation, error)
+        && g_file_set_contents(stamp, "", 0, error);
 }
 
 // Браузер по умолчанию, кроме нашей заглушки.

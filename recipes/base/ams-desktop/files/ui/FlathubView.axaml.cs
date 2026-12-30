@@ -206,7 +206,11 @@ sealed partial class FlathubView : UserControl
         NewsButton.Content = problem != "" ? "Повторить" : "Обновить всё";
         NewsButton.IsEnabled = working == "" && !loading;
         if (working == "*")
+        {
             NewsText.Text = WorkText.Text;
+            NewsButton.Content = "Отмена";
+            NewsButton.IsEnabled = CancelButton.IsEnabled;
+        }
     }
 
     void FocusRow()
@@ -228,10 +232,12 @@ sealed partial class FlathubView : UserControl
 
     async void OnNews(object? sender, RoutedEventArgs e)
     {
-        if (problem != "")
+        if (working == "*")
+            Cancel();
+        else if (problem != "")
             await Refresh();
         else
-            await Do("*", ["update"], "Обновляю");
+            await Do("*", ["update"], "Обновляю всё");
     }
 
     // Страница
@@ -442,7 +448,7 @@ sealed partial class FlathubView : UserControl
     async void OnInstall(object? sender, RoutedEventArgs e)
     {
         if (shown is { } app)
-            await Do(app.Ref, [installed.ContainsKey(app.Ref) ? "update" : "install", app.Ref], installed.ContainsKey(app.Ref) ? "Обновляю" : "Ставлю");
+            await Do(app.Ref, [installed.ContainsKey(app.Ref) ? "update" : "install", app.Ref], (installed.ContainsKey(app.Ref) ? "Обновляю" : "Ставлю") + $" «{app.Name}»");
     }
 
     async void OnRemove(object? sender, RoutedEventArgs e)
@@ -452,7 +458,7 @@ sealed partial class FlathubView : UserControl
         var answer = await Overlay.Ask($"Удалить программу «{app.Name}»?", "Общие части, которые больше никому не нужны, удалятся вместе с ней.", ["Удалить", "Отмена"],
             check: "Удалить и её настройки и данные", danger: true);
         if (answer.Button == 0)
-            await Do(app.Ref, answer.Checked ? ["remove", app.Ref, "data"] : ["remove", app.Ref], "Удаляю");
+            await Do(app.Ref, answer.Checked ? ["remove", app.Ref, "data"] : ["remove", app.Ref], $"Удаляю «{app.Name}»");
     }
 
     void OnCancel(object? sender, RoutedEventArgs e) => Cancel();
@@ -462,6 +468,7 @@ sealed partial class FlathubView : UserControl
         CancelButton.IsEnabled = false;
         WorkText.Text = "Останавливаю…";
         stop?.Cancel();
+        ShowRows();
     }
 
     async void OnOpen(object? sender, RoutedEventArgs e)

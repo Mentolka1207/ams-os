@@ -2201,6 +2201,17 @@ printf '[Default Applications]\nx-scheme-handler/https=org.ams.Other.desktop\n' 
 start xdg-open "https://example.org/a?b=c d"
 wait_for grep -q "https://example.org/a?b=c" $home/.var/app/org.ams.Other/started && ok "xdg-open отдаёт ссылку программе Flatpak" || bad "xdg-open: $(logs)"
 rm $home/.var/app/org.ams.Other/started
+printf '[Default Applications]\nx-scheme-handler/https=org.ams.Other.desktop\ntext/html=org.ams.Other.desktop\n' > $home/.config/mimeapps.list
+mkdir $home/страницы; echo '<p>Привет</p>' > $home/страницы/a.html; chown -R tester: $home/страницы
+start ams-files $home/страницы
+wait_for opened ams-files; sleep 1.5
+ask keys down
+ask keys ret
+wait_for grep -q "a.html" $home/.var/app/org.ams.Other/started && ok "«Файлы» открывают страницу браузером" || bad "файлы: $(logs)"
+ask shot flatpak-files
+as_tester niri msg action close-window
+wait_for closed ams-files
+rm $home/.var/app/org.ams.Other/started
 ask keys meta_l+b
 wait_for test -e $home/.var/app/org.ams.Other/started && ok "Win+B открывает выбранный браузер" || bad "Win+B: $(logs)"
 
@@ -2215,8 +2226,19 @@ END
 # Настоящий Flathub. Не входит в «все части»: результат зависит от чужого сервера.
 flathub=$(cat <<'END'
 greeter_ready
+# Первый вход без сети: браузер ждёт её и ставится сам.
+/usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
+card=$(basename "$(ls -d /sys/class/net/e* | head -n 1)")
+networkctl down $card
 type_password
 wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+output=$(as_tester niri msg --json focused-output | grep -o '"name":"[^"]*"' | head -n 1 | cut -d'"' -f4)
+as_tester niri msg output "$output" custom-mode 1280x800@60; as_tester niri msg output "$output" scale 1
+sleep 12
+ask shot flathub-offline
+as_tester systemctl --user is-active --quiet ams-browser && [ ! -e /home/tester/.local/state/ams/browser ] && ok "без сети браузер ждёт" || bad "без сети: $(as_tester systemctl --user status ams-browser)"
+networkctl up $card
+/usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть не вернулась"
 user_env() { as_tester systemctl --user show-environment; }
 user_log() { journalctl --no-pager -b -n "${2:-30}" -o cat _SYSTEMD_USER_UNIT="$1"; }
 wait_for as_tester systemctl --user is-active ams-flathub && ok "Flathub подключён" || bad "ams-flathub: $(user_log ams-flathub.service)"
@@ -2252,19 +2274,36 @@ ask keys ctrl+o
 wait_for portal && ok "Ctrl+O в Brave открывает окно AMS" || bad "портал: $(journalctl --no-pager -b -n 40 -o cat _UID=$(id -u tester))"
 sleep 2
 ask shot flathub-open
+# Brave просит начать с домашней папки, «Загрузки» в ней одни.
+ask keys end
+ask keys ret
+sleep 1
 ask keys end
 ask keys ret
 wait_for eval 'as_tester niri msg windows | grep -q "Файл из портала"' && ok "Brave открыл выбранный файл" || bad "файл: $(as_tester niri msg windows)"
 flat() { as_tester env "$(user_env | grep ^XDG_DATA_DIRS=)" "$@"; }
+# Сохранение: xdg-desktop-portal, окно AMS и портал документов вместе.
+sleep 2
+ask keys ctrl+s
+wait_for portal && ok "Ctrl+S в Brave открывает окно AMS" || bad "сохранение: $(journalctl --no-pager -b -n 40 -o cat _UID=$(id -u tester))"
+sleep 2
+ask shot flathub-save
+ask type kept
+ask keys ret
+saved() { compgen -G "/home/tester/Загрузки/kept*"; }
+wait_for saved && ok "страница сохранена: $(saved | head -n 1)" || bad "сохранение: $(ls -la /home/tester/Загрузки; journalctl --no-pager -b -n 40 -o cat _UID=$(id -u tester))"
 flat flatpak run --command=sh com.brave.Browser -c '[ -S "${PULSE_SERVER#unix:}" ]' && ok "сокет звука виден в песочнице" || bad "звук: $(flat flatpak run --command=env com.brave.Browser | grep -i pulse)"
 as_tester systemctl --user is-active pipewire-pulse.socket pipewire-pulse.service
 du -sh /home/tester/.local/share/flatpak
+[ "$(flat flatpak run --command=sh com.brave.Browser -c 'echo $LANG; date +%A -d 2026-12-30' | tr '\n' ' ')" = "ru_RU.UTF-8 среда " ] && ok "программы Flatpak говорят по-русски" || bad "язык: $(flat flatpak run --command=sh com.brave.Browser -c 'echo $LANG; date +%A; locale -a' 2>&1 | head -n 20)"
 # Магазин с настоящим каталогом.
 as_tester niri msg action spawn -- ams-store flathub
 store() { as_tester niri msg windows | grep -q 'App ID: "ams-store"'; }
 wait_for store || bad "магазин не открылся"
 as_tester niri msg action maximize-column
-sleep 25
+sleep 5
+ask shot flathub-store-fast
+sleep 20
 ask shot flathub-store
 ask type vlc
 sleep 2
@@ -2292,12 +2331,13 @@ run_desktop() {
     rm -rf "$tmp/screen" "$tmp"/{port,qmp}.sock
     mkdir -p out/logs "$tmp/screen"
     # Окно QEMU рисуется на виртуальном экране, настоящий не нужен. Снимки берутся с него же.
+    # Рисует процессор, это везде одинаково. С видеокартой в WSL: LIBGL_ALWAYS_SOFTWARE=0 GALLIUM_DRIVER=d3d12.
     # Без WAYLAND_DISPLAY: в WSL окно открылось бы на рабочем столе Windows.
-    wrapper=(env -u WAYLAND_DISPLAY GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1440x1000x24 -fbdir $tmp/screen")
+    wrapper=(env -u WAYLAND_DISPLAY GDK_BACKEND=x11 "LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-1}" xvfb-run -a -s "-screen 0 1440x1000x24 -fbdir $tmp/screen")
     python3 ci/screen.py "$tmp/port.sock" "$tmp/qmp.sock" "$tmp/screen/Xvfb_screen0" out/logs &
     local screen=$!
     run_test "$log" "$test_head$desktop_head
-$script" "${gpu[@]}" "$@" "${desktop_args[@]}" -display gtk,gl=on,show-menubar=off \
+$script" "${gpu[@]}" "$@" "${desktop_args[@]}" -display "gtk,gl=on,show-menubar=off${window:-}" \
         -chardev "socket,id=port,path=$tmp/port.sock,server=on,wait=off" -serial chardev:port \
         -qmp "unix:$tmp/qmp.sock,server=on,wait=off" \
         -audiodev none,id=audio -device ich9-intel-hda -device hda-output,audiodev=audio
@@ -2339,7 +2379,8 @@ if wants flathub; then
     mkfs.btrfs --quiet "$tmp/home.raw"
     desktop_args=(-smbios "$(credential systemd.extra-unit.desktop-user.service <<< "${user_unit/ExecStart=/ExecStart=/usr/bin/mount /dev/disk/by-id/virtio-home /home
 ExecStart=}")" "${desktop_args[@]:2}")
-    BOOT_TIMEOUT=1800 run_desktop flathub "$flathub" -m 4096 \
+    # Окно QEMU не сжимает экран: эти снимки смотрит человек.
+    window=,zoom-to-fit=off BOOT_TIMEOUT=1800 run_desktop flathub "$flathub" -m 4096 \
         -drive "if=none,id=home,format=raw,file=$tmp/home.raw" -device virtio-blk-pci,drive=home,serial=home
 fi
 
