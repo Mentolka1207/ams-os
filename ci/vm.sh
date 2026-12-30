@@ -783,7 +783,7 @@ wait_for opened ams-files && ok "Win+E открывает файлы" || bad "ф
 as_tester niri msg action maximize-column
 sleep 1
 ask shot files
-# Папки сверху, «Заметки 2» раньше «Заметки 10»: четвёртая папка это Картинки, пятая строка readme.txt.
+# Папки сверху, «Заметки 2» раньше «Заметки 10»: пятая папка это Картинки, шестая строка readme.txt. «Загрузки» AMS создаёт при первом входе.
 ask keys end
 ask keys ctrl+c
 sleep 0.5
@@ -836,7 +836,7 @@ sleep 1
 ask shot files-menu
 ask keys esc
 sleep 0.5
-click 90 258
+click 90 286
 wait_for titled Корзина && ok "щелчок слева открывает корзину" || bad "корзина: $(as_tester niri msg windows)"
 sleep 1
 click 300 172
@@ -868,7 +868,7 @@ start ams-files
 wait_for opened ams-files
 as_tester niri msg action maximize-column
 sleep 1
-click 300 256 double
+click 300 284 double
 wait_for titled Картинки && ok "двойной щелчок открывает папку" || bad "двойной щелчок: $(as_tester niri msg windows)"
 sleep 0.5
 click 300 172
@@ -880,7 +880,7 @@ click 42 108
 wait_for titled tester && ok "кнопка «Назад»" || bad "назад: $(as_tester niri msg windows)"
 close ams-files
 
-# Перетаскивание мышью. Файлы идут после четырёх папок.
+# Перетаскивание мышью. Файлы идут после пяти папок.
 rm -f $home/*.txt $home/Документы/*
 for name in one two; do echo $name > $home/$name.txt; done
 echo three > $home/Документы/three.txt
@@ -889,10 +889,10 @@ start ams-files
 wait_for opened ams-files
 as_tester niri msg action maximize-column
 sleep 1
-drag 300 284 300 200 drag-folder
+drag 300 312 300 228 drag-folder
 wait_for test -e "$home/Заметки 2/one.txt" && [ ! -e $home/one.txt ] && ok "файл перетаскивается в папку" || bad "в папку: $(ls -R $home)"
 sleep 1
-drag 300 284 90 202 drag-place ctrl
+drag 300 312 90 230 drag-place ctrl
 wait_for test -e $home/Картинки/two.txt && [ -e $home/two.txt ] && ok "с Ctrl файл копируется, место слева принимает файлы" || bad "копия: $(ls -R $home)"
 rm -f $home/Картинки/two.txt
 # Два отдельных окна рядом: из правого в пустое место левого. На малом экране помещаются только с мелким масштабом.
@@ -913,23 +913,23 @@ as_tester niri msg output "$output" scale auto
 as_tester niri msg action maximize-column
 sleep 1
 # Щелчок по одной из выделенных строк оставляет только её, а тянутся все.
-click 300 284
+click 300 312
 ask keys shift+down
 sleep 0.5
-drag 300 284 90 258 drag-trash
+drag 300 312 90 286 drag-trash
 wait_for test -e $home/.local/share/Trash/files/two.txt && [ -e $home/.local/share/Trash/files/three.txt ] && [ -z "$(ls $home/*.txt)" ] \
     && ok "выделенные файлы перетаскиваются в корзину" || bad "в корзину: $(ls -R $home)"
 echo one > $home/one.txt; echo two > $home/two.txt
 sleep 1
-click 300 284
+click 300 312
 ask keys shift+down
 sleep 0.5
-click 300 284
+click 300 312
 sleep 0.5
 ask keys delete
 wait_for test -e $home/.local/share/Trash/files/one.txt && sleep 1 && [ -e $home/two.txt ] && ok "щелчок по выделенной строке снимает выделение с других" || bad "выделение: $(ls -R $home)"
 # В свою же папку и на себя файлы не падают.
-drag 300 284 300 400 drag-nowhere
+drag 300 312 300 400 drag-nowhere
 sleep 1
 [ -e $home/two.txt ] && [ "$(ls $home/*.txt)" = $home/two.txt ] && ok "отпустить на месте ничего не меняет" || bad "на месте: $(ls $home)"
 close ams-files
@@ -1045,7 +1045,7 @@ start() { as_tester niri msg action spawn -- "$@"; }
 opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
 night() { wait_for shell "\"night\":\"$1\""; }
 ams_theme() { as_tester ams-theme "$@"; }
-[ ! -e $config/colors ] && night "#0b1220" && ok "без выбора работает тёмная тема, цвета niri не трогаются" || bad "без выбора: $(ls -R $config) $(shell_state)"
+[ ! -e $config/colors/niri.kdl ] && [ ! -e $config/colors/fuzzel.ini ] && night "#0b1220" && ok "без выбора работает тёмная тема, цвета niri не трогаются" || bad "без выбора: $(ls -R $config) $(shell_state)"
 start ams-files
 wait_for opened ams-files
 start ams-settings
