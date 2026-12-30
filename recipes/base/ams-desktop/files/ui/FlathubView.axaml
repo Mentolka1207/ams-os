@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Ams" x:Class="Ams.FlathubView">
+  <UserControl.Styles>
+    <Style Selector="ListBox#Apps ListBoxItem">
+      <Setter Property="Background" Value="{StaticResource Card}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Edge}" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+  </UserControl.Styles>
+  <Panel>
+    <Grid x:Name="Front" RowDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+        <TextBox x:Name="SearchBox" PlaceholderText="Найти программу" CornerRadius="8" />
+        <ComboBox x:Name="GroupBox" Grid.Column="1" Margin="8,0,0,0" Width="170" />
+      </Grid>
+      <Border x:Name="News" Grid.Row="1" Classes="card" Margin="0,0,0,12" Padding="14,10" IsVisible="False">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="NewsText" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button x:Name="NewsButton" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Click="OnNews" />
+        </Grid>
+      </Border>
+      <ListBox x:Name="Apps" Grid.Row="2" Focusable="True">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="local:FlatRow">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border Width="44" Height="44" VerticalAlignment="Center">
+                <local:Thumbnail File="{Binding App.Icon}" Limit="128" />
+              </Border>
+              <StackPanel Grid.Column="1" Margin="14,0" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding App.Name}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted" Text="{Binding App.Summary}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <TextBlock Grid.Column="2" Classes="muted" Text="{Binding State}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="Empty" Grid.Row="2" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="16" />
+    </Grid>
+
+    <ScrollViewer x:Name="Page" IsVisible="False" Focusable="True" FocusAdorner="{x:Null}">
+      <StackPanel Spacing="12" Margin="0,0,0,12">
+        <Border Classes="card">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Width="72" Height="72" VerticalAlignment="Top">
+                <local:Thumbnail x:Name="PageIcon" Limit="128" />
+              </Border>
+              <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="3" VerticalAlignment="Center">
+                <TextBlock x:Name="PageSummary" FontSize="15" TextWrapping="Wrap" />
+                <TextBlock x:Name="PageMaker" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock x:Name="PageFacts" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+            <WrapPanel x:Name="Actions" ItemSpacing="8" LineSpacing="8">
+              <Button x:Name="OpenButton" Classes="main" Content="Открыть" Click="OnOpen" />
+              <Button x:Name="InstallButton" Classes="main" Click="OnInstall" />
+              <Button x:Name="RemoveButton" Content="Удалить" Click="OnRemove" />
+            </WrapPanel>
+            <Grid x:Name="Work" ColumnDefinitions="*,Auto" IsVisible="False">
+              <StackPanel Spacing="6" VerticalAlignment="Center">
+                <TextBlock x:Name="WorkText" TextWrapping="Wrap" />
+                <ProgressBar x:Name="WorkBar" Maximum="100" />
+              </StackPanel>
+              <Button x:Name="CancelButton" Grid.Column="1" Content="Отмена" Margin="12,0,0,0" VerticalAlignment="Center" Click="OnCancel" />
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Что ей разрешено" FontWeight="Bold" />
+            <StackPanel x:Name="Permissions" Spacing="6" />
+          </StackPanel>
+        </Border>
+        <StackPanel x:Name="Shots" Spacing="12" IsVisible="False" />
+        <Border x:Name="TextCard" Classes="card">
+          <TextBlock x:Name="PageText" TextWrapping="Wrap" LineHeight="19" />
+        </Border>
+        <Border x:Name="NewsCard" Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="NewsTitle" FontWeight="Bold" />
+            <TextBlock x:Name="PageNews" TextWrapping="Wrap" LineHeight="19" />
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Margin="4,0"
+                   Text="Программу собрали её авторы или участники Flathub, команда AMS её не проверяла." />
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

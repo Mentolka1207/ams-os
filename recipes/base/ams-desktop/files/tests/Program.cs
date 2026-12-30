@@ -297,9 +297,131 @@ Check("магазин: каталог и установленные програ
 Check("магазин: службы нет", () => new Store(At("store"), At("store", "нет.sock")).Ask("refresh").Result == "Служба магазина не отвечает");
 Check("меню программ: строка Exec", () =>
 {
-    Write(At("menu", "one.desktop"), "[Desktop Entry]\nName=One\nName[ru]=Один\nExec=env A=1 \"/opt/my \\\"app\\\"\" %U --all\n[Desktop Action x]\nName=Иное\nExec=иное\n");
-    Write(At("menu", "two.desktop"), "[Desktop Entry]\nName=Two\nExec=two\nNoDisplay=true\n");
-    return Programs.List(At("menu")) is [{ Id: "one", Name: "Один" } one] && one.Command.SequenceEqual(["env", "A=1", "/opt/my \"app\"", "--all"]);
+    Write(At("menu", "applications", "one.desktop"), "[Desktop Entry]\nName=One\nName[ru]=Один\nExec=env A=1 \"/opt/my \\\"app\\\"\" %U --all\n[Desktop Action x]\nName=Иное\nExec=иное\n");
+    Write(At("menu", "applications", "two.desktop"), "[Desktop Entry]\nName=Two\nExec=two\nNoDisplay=true\n");
+    Environment.SetEnvironmentVariable("XDG_DATA_DIRS", At("menu"));
+    return Programs.List() is [{ Id: "one", Name: "Один" } one] && one.Command.SequenceEqual(["env", "A=1", "/opt/my \"app\"", "--all"]);
+});
+Check("меню программ: Flatpak рядом с системными, первая папка важнее", () =>
+{
+    Write(At("flatpak", "applications", "org.example.App.desktop"), "[Desktop Entry]\nName=App\nIcon=org.example.App\nExec=/usr/bin/flatpak run --command=app --file-forwarding org.example.App @@u %U @@\n");
+    Write(At("flatpak", "applications", "one.desktop"), "[Desktop Entry]\nName=Чужая\nExec=one\nHidden=true\n");
+    var icon = Write(At("flatpak", "icons", "hicolor", "64x64", "apps", "org.example.App.png"));
+    Environment.SetEnvironmentVariable("XDG_DATA_DIRS", At("flatpak") + "/:" + At("menu") + ":" + At("нет такой"));
+    return Programs.List() is [{ Id: "org.example.App" } app] && Programs.IconFile(app.Icon) == icon && Programs.Find("one") == null && Programs.Find("two") == null
+        && Programs.IconFile("../../secret") == "" && app.Command.SequenceEqual(["/usr/bin/flatpak", "run", "--command=app", "--file-forwarding", "org.example.App", "@@u", "@@"]);
+});
+Check("портал: шаблоны имён", () => FileFilter.Match("*.png", "Снимок.PNG") && FileFilter.Match("*.[jJ][pP]?g", "a.JPeg") && !FileFilter.Match("*.[jJ][pP]?g", "a.jpg")
+    && FileFilter.Match("*.[jJ][pP][gG]", "a.jPg") && FileFilter.Match("a*b*c", "aXXbYYc") && !FileFilter.Match("a*b*c", "aXXbYY") && FileFilter.Match("[a-c]?", "b1") && !FileFilter.Match("[!a-c]", "b")
+    && FileFilter.Match("*", "") && !FileFilter.Match("*.tar.gz", "a.gz") && FileFilter.Match("[", "["));
+Check("портал: типы файлов", () =>
+{
+    var known = new[] { ("image/png", "*.png"), ("image/jpeg", "*.jpg"), ("image/jpeg", "*.jpeg"), ("text/plain", "*.txt") }.ToLookup(pair => pair.Item1, pair => pair.Item2);
+    var pictures = new FileFilter("Картинки", ["*.xcf"], ["image/*"]).Resolve(known);
+    return pictures.Globs.SequenceEqual(["*.xcf", "*.png", "*.jpg", "*.jpeg"]) && !pictures.Matches("a.txt")
+        && new FileFilter("Текст", [], ["text/plain", "нет/такого"]).Resolve(known).Globs.SequenceEqual(["*.txt"]) && new FileFilter("Все", [], ["*/*"]).Resolve(known).Matches("a");
+});
+Check("портал: просьба и ответ", () =>
+{
+    var open = PortalRequest.Parse("""{"mode":"open","app":"Brave","title":"Открыть","options":{"multiple":true,"accept_label":"_Open__1","filters":[["Все",[[0,"*"]]],["PNG",[[0,"*.png"],[1,"image/png"]]]],"current_filter":["PNG",[[0,"*.png"],[1,"image/png"]]],"choices":[["enc","Кодировка",[["utf8","UTF-8"],["cp","1251"]],"cp"],["ro","Только чтение",[],"true"]],"current_folder":[47,116,109,112,0]}}""");
+    var save = PortalRequest.Parse("""{"mode":"save","app":"","title":"","options":{"current_name":"../отчёт.pdf","current_filter":["PDF",[[0,"*.pdf"]]]}}""");
+    var files = PortalRequest.Parse("""{"mode":"files","app":"","title":"","options":{"files":[[97,0],[47,98,0],[100,46,100,0]]}}""");
+    var bare = PortalRequest.Parse("""{"mode":"app","apps":["a","b"]}""");
+    return open is { Multiple: true, Folders: false, Filter: 1, Folder: "/tmp", Accept: "Open_1" } && open.Filters[1].Types.Single() == "image/png"
+        && open.Choices is [{ Id: "enc", Initial: "cp", Options.Count: 2 }, { Id: "ro", Options.Count: 0 }]
+        && save is { Name: "отчёт.pdf", Filter: 0 } && files.Files.SequenceEqual(["a", "b", "d.d"]) && bare.Apps.SequenceEqual(["a", "b"]) && bare.Filter == -1
+        && PortalRequest.Answer(["/tmp/a b#1%.txt"], 1, [("ro", "true")]) == """{"uris":["file:///tmp/a%20b%231%25.txt"],"filter":1,"choices":[["ro","true"]]}"""
+        && PortalRequest.Answer(null, -1, [], "org.example.App") == """{"choices":[],"app":"org.example.App"}""";
+});
+Check("портал: тема", () =>
+{
+    PortalRequest.WriteTheme(ColorTheme.Dark, At("portal"));
+    return File.ReadAllText(At("portal", "portal")) == "scheme=dark\naccent=#7fc8ff\n";
+});
+Check("Flathub: каталог", () =>
+{
+    const string xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <components version="0.8" origin="flatpak">
+          <component type="runtime"><id>org.example.Platform</id><bundle type="flatpak">runtime/org.example.Platform/x86_64/1</bundle></component>
+          <component type="desktop-application">
+            <id>org.example.App.desktop</id><name>App</name><name xml:lang="ru">Программа</name><name xml:lang="de">Programm</name>
+            <summary>Does things</summary><summary xml:lang="ru">Делает дела</summary>
+            <description><p>First &amp; second</p><p xml:lang="ru">Первый
+               абзац</p><ul><li xml:lang="ru">раз <em>два</em></li><li>one</li></ul></description>
+            <developer id="x"><name>Example</name></developer><project_license>MIT</project_license>
+            <launchable type="desktop-id">org.example.App.desktop</launchable>
+            <icon type="cached" width="64" height="64">org.example.App.png</icon><icon type="cached" width="128" height="128" scale="2">org.example.App.png</icon>
+            <icon type="cached" width="128" height="128">../../org.example.App.png</icon><icon type="remote" width="128" height="128">https://example.org/x.png</icon>
+            <url type="homepage">https://example.org</url><url type="help">https://example.org/help</url>
+            <categories><category>Network</category></categories><keywords xml:lang="ru"><keyword>почта</keyword></keywords>
+            <screenshots><screenshot type="default"><caption>a</caption><image type="source" width="2000">https://dl.flathub.org/a.png</image><image type="thumbnail" width="224">https://dl.flathub.org/a1.png</image><image type="thumbnail" width="1248">https://dl.flathub.org/a2.png</image></screenshot>
+              <screenshot><image type="source">https://dl.flathub.org/b.png</image></screenshot></screenshots>
+            <releases><release timestamp="100" version="1.0"/><release timestamp="1767225600" version="2.0"><description><p>News</p></description></release></releases>
+            <custom><value key="flathub::verification::method">website</value><value key="flathub::verification::verified">true</value></custom>
+            <bundle type="flatpak" runtime="org.example.Platform/x86_64/1">app/org.example.App/x86_64/stable</bundle>
+          </component>
+          <component type="desktop-application"/>
+          <component type="desktop"><id>bad</id><name>Bad</name><bundle type="flatpak">app/--help/x86_64/stable</bundle></component>
+          <component type="console-application"><id>org.example.Tool</id><name>Tool</name><summary>x</summary><bundle type="flatpak">app/org.example.Tool/x86_64/stable</bundle></component>
+        </components>
+        """;
+    var apps = Flathub.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml)), "/icons");
+    return apps is [{ Id: "org.example.App", Name: "Программа", Summary: "Делает дела", Developer: "Example", License: "MIT", Site: "https://example.org", Version: "2.0", News: "News", Verified: true,
+            Launcher: "org.example.App", Icon: "/icons/128x128/org.example.App.png" } app, { Id: "org.example.Tool", Launcher: "org.example.Tool", Icon: "" }]
+        && app.Released == new DateOnly(2026, 1, 1) && app.Description == "Первый абзац\n\n•  раз два" && app.Shots.SequenceEqual(["https://dl.flathub.org/a2.png", "https://dl.flathub.org/b.png"])
+        && app.Categories.Single() == "Network" && app.Rank(["app"]) > 0 && app.Rank(["прог"]) > app.Rank(["почта"]) && app.Rank(["почта", "example"]) > 0 && app.Rank(["почта", "нет"]) == 0;
+});
+Check("Flathub: каталог с диска", () =>
+{
+    var none = new Flathub(At("flat"));
+    var empty = none.Load().Count == 0 && none.Stale && none.Edition == "";
+    var folder = At("flat", "flatpak", "appstream", "flathub", "x86_64");
+    Directory.CreateDirectory(Path.Combine(folder, "abc"));
+    Directory.CreateSymbolicLink(Path.Combine(folder, "active"), "abc");
+    Write(Path.Combine(folder, ".timestamp"));
+    var file = Path.Combine(folder, "abc", "appstream.xml.gz");
+    using (var stream = new System.IO.Compression.GZipStream(File.Create(file), System.IO.Compression.CompressionMode.Compress))
+        stream.Write("""<components><component type="desktop"><name>A</name><bundle type="flatpak">app/a.b.C/x86_64/stable</bundle></component></components>"""u8);
+    var good = none.Load() is [{ Id: "a.b.C" }] && !none.Stale && none.Edition == "abc";
+    File.WriteAllText(file, "не архив");
+    try { none.Load(); return false; }
+    catch (InvalidDataException) { return empty && good; }
+});
+Check("Flathub: имена программ", () => Flathub.IsRef("app/org.example.App/x86_64/stable") && !Flathub.IsRef("runtime/a/x86_64/1") && !Flathub.IsRef("app/a b/x86_64/1") && !Flathub.IsRef("app/-a/x86_64/1")
+    && !Flathub.IsRef("app/a/x86_64/") && !Flathub.IsRef("app/a/x86_64/1/2") && !Flathub.IsRef("") && Flathub.IsShot("https://dl.flathub.org/media/a.png")
+    && !Flathub.IsShot("https://dl.flathub.org.example.org/a.png") && !Flathub.IsShot("http://dl.flathub.org/a.png") && !Flathub.IsShot("https://dl.flathub.org/a b"));
+Check("Flathub: разрешения словами", () =>
+{
+    List<FlatPermission> Of(string text) => Flathub.Describe([.. text.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('=')).Select(pair => (pair[0].Contains('.') ? "Session Bus Policy" : "Context", pair[0], pair[1]))]);
+    var brave = Of("shared=network;ipc;|sockets=x11;wayland;pulseaudio;fallback-x11;|devices=all;|filesystems=xdg-download;host-etc;/run/.x;~/.config/dconf:ro;!home;|org.freedesktop.Notifications=talk");
+    var broad = Of("filesystems=xdg-music;host:ro;~/.themes;|devices=dri;|org.freedesktop.Flatpak=talk|sockets=x11;");
+    return brave.Select(line => line.Text).SequenceEqual(["Все устройства: камера, геймпады, USB", "Папка «Загрузки»", "Настройки и файлы системы, только чтение", "Ещё 1 папка: настройки и данные других программ", "Интернет и локальная сеть", "Звук и микрофон"])
+        && broad.Count(line => line.Broad) == 2 && broad[1].Text == "Все файлы на компьютере, кроме системных, только чтение" && broad.Count == 4 && Of("sockets=wayland;").Count == 0;
+});
+Check("Flathub: ответы помощника", () =>
+{
+    var tool = Write(At("tool"), """
+        #!/usr/bin/bash
+        case $1 in
+            list) printf 'app\tapp/a.b.C/x86_64/stable\tabc\t2048\t1.5\napp\truntime/a.b.P/x86_64/1\tabc\t1\t\nok\n' ;;
+            updates) printf 'update\truntime/a.b.P/x86_64/1\n'; echo "error Нет связи с Flathub"; exit 1 ;;
+            info) printf 'size\t100\t200\nneeds\ta.b.P/x86_64/1\nperm\tContext\tshared\tnetwork;\nok\n' ;;
+            install) trap 'echo "error Отменено"; exit 1' TERM; echo "progress 5"; echo "progress 40"; for i in {1..100}; do sleep 0.1; done ;;
+            state) printf 'busy\tapp/a.b.C/x86_64/stable\t7\nok\n' ;;
+        esac
+        """);
+    File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    var flathub = new Flathub(At("flat"), tool);
+    var installed = flathub.Installed().Result;
+    var updates = flathub.Updates().Result;
+    var details = flathub.Details("app/a.b.C/x86_64/stable").Result;
+    var stop = new CancellationTokenSource();
+    var last = 0;
+    var cancelled = flathub.Ask(["install", "x"], percent => { last = percent; if (percent == 40) stop.Cancel(); }, stop.Token).Result;
+    return installed is { Problem: null, Apps.Count: 1 } && installed.Apps["app/a.b.C/x86_64/stable"] is { Size: 2048, Version: "1.5" } && updates.Problem == "Нет связи с Flathub" && updates.Refs.Count == 1
+        && details.Details is { Download: 100, Size: 200, Permissions: [{ Text: "Интернет и локальная сеть" }] } && cancelled.Problem == "Отменено" && last == 40
+        && flathub.Busy().Result == ("app/a.b.C/x86_64/stable", 7) && new Flathub(At("flat"), At("нет")).Installed().Result.Problem == "Помощник Flatpak не запускается";
 });
 Check("графика: выбор для программы", () =>
 {

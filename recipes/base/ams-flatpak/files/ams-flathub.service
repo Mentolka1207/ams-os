@@ -1,0 +1,9 @@
+[Unit]
+Description=Flathub и папка загрузок для пользователя
+# Программы ставит себе человек. Экрану входа и другим службам они не нужны.
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/ams-flatpak/ams-flatpak setup /usr/share/ams-flatpak/flathub.flatpakrepo

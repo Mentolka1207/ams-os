@@ -1,6 +1,6 @@
 [package]
 name = "ams-graphics"
-version = "1"
+version = "2"
 release = 1
 description = "Запуск программ на выбранной видеокарте"
 url = "https://github.com/Mentolka1207/ams-os"

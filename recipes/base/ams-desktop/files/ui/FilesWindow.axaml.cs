@@ -289,10 +289,22 @@ sealed partial class FilesWindow : Window
             await (File.Exists("/usr/bin/wine") ? Start(Graphics.Tool, "start", "wine", "start", "/wait", "/unix", entry.Path) : Start("ams-store", "wine"));
         else if (await Task.Run(() => IsText(entry.Path)) is var text && text == null)
             await Overlay.Tell("Файл не открыть", $"«{entry.Name}»: нет прав на чтение.");
-        else if (text == true)
+        else if (text == true && Path.GetExtension(entry.Name).ToLowerInvariant() is not (".html" or ".htm" or ".xhtml"))
             await Start("kitty", "nano", "--", entry.Path);
-        else
-            await Overlay.Tell("Файл не открыть", $"Для «{entry.Name}» в AMS пока нет программы.");
+        else if (!await OpenDefault(entry.Path))
+            await Overlay.Tell("Файл не открыть", $"Для «{entry.Name}» нет программы. Её можно поискать в «Магазине», раздел Flathub.");
+    }
+
+    /// <summary>Программа по умолчанию, например поставленная с Flathub. false: такой нет.</summary>
+    static async Task<bool> OpenDefault(string path)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("xdg-open", [path]))!;
+            await process.WaitForExitAsync();
+            return process.ExitCode == 0;
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException) { return false; }
     }
 
     /// <summary>Текст узнаётся по содержимому, расширение не важно. null: файл не прочитать.</summary>

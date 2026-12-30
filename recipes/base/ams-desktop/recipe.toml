@@ -1,10 +1,10 @@
 [package]
 name = "ams-desktop"
-version = "4"
+version = "5"
 release = 1
 description = "Файлы, Настройки и Магазин AMS"
 license = ["MIT"]
-depends = ["glibc", "ams-graphics", "ams-store", "bash", "dejavu-fonts", "fontconfig", "harfbuzz", "kitty", "libglvnd", "libxkbcommon", "nano", "skiasharp", "tzdata", "wayland"]
+depends = ["glibc", "ams-flatpak", "ams-graphics", "ams-store", "bash", "curl", "dejavu-fonts", "fontconfig", "harfbuzz", "kitty", "libglvnd", "libxkbcommon", "nano", "skiasharp", "tzdata", "wayland"]
 makedepends = ["cross-gcc", "dotnet", "ams-app-sdk"]
 # До AMS 0.15 эти программы лежали вместе с календарём и калькулятором в пакете ams-apps.
 replaces = ["ams-apps"]

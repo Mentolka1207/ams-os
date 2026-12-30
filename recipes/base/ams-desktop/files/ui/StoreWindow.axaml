@@ -9,12 +9,27 @@
       <Setter Property="Padding" Value="14" />
       <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
+    <Style Selector="Button.section">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+    <Style Selector="Button.section.now">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+    </Style>
   </Window.Styles>
   <Panel>
     <Grid RowDefinitions="Auto,Auto,*" Margin="12,12,12,0">
       <Grid x:Name="Header" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
         <Button x:Name="BackButton" Classes="flat" ToolTip.Tip="Ко всем программам (Esc)" Click="OnBack"><local:Icon Kind="back" /></Button>
-        <TextBlock x:Name="Heading" Grid.Column="1" Classes="title" Text="Магазин" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="Heading" Grid.Column="1" Classes="title" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" />
+        <!-- Два раздела: свои программы ставит система, программы Flathub каждый ставит себе сам. -->
+        <StackPanel x:Name="Sections" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="OwnButton" Classes="section" Content="AMS" ToolTip.Tip="Программы AMS (Ctrl+1)" Click="OnOwn" />
+          <Button x:Name="FlathubButton" Classes="section" Content="Flathub" ToolTip.Tip="Тысячи программ со всего мира (Ctrl+2)" Click="OnFlathub" />
+        </StackPanel>
         <TextBlock x:Name="Loading" Grid.Column="2" Classes="muted" Text="Обновляю каталог…" VerticalAlignment="Center" IsVisible="False" />
       </Grid>
       <Border x:Name="Trouble" Grid.Row="1" Classes="card" Margin="0,0,0,12" IsVisible="False">
@@ -75,6 +90,7 @@
           </Border>
         </StackPanel>
       </ScrollViewer>
+      <local:FlathubView x:Name="Flathub" Grid.Row="2" IsVisible="False" />
     </Grid>
     <local:Overlay x:Name="Overlay" />
   </Panel>

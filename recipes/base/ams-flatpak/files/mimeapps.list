@@ -1,0 +1,10 @@
+# Чем открывать файлы и ссылки по умолчанию. Свой выбор пользователь хранит в ~/.config/mimeapps.list.
+# Программа из начала списка, которой нет, пропускается.
+[Default Applications]
+x-scheme-handler/http=com.brave.Browser.desktop;ams-browser.desktop;
+x-scheme-handler/https=com.brave.Browser.desktop;ams-browser.desktop;
+x-scheme-handler/about=com.brave.Browser.desktop;
+text/html=com.brave.Browser.desktop;ams-browser.desktop;
+application/xhtml+xml=com.brave.Browser.desktop;ams-browser.desktop;
+application/pdf=com.brave.Browser.desktop;
+inode/directory=ams-files.desktop;

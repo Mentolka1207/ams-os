@@ -42,10 +42,14 @@ boot update-check "$(cat <<'END'
 . /etc/os-release
 ok "загрузилась $PRETTY_NAME, ядро $(uname -r)"
 sha256sum -c /home/maxim/calendar.sum && ok "calendar.json не изменился" || bad "calendar.json"
-for name in ams-desktop ams-calendar ams-calculator ams-store ams-graphics vulkan-loader; do pacman -Qk $name > /dev/null || bad "нет $name"; done
-[ -x /usr/bin/ams-calendar ] && [ -x /usr/bin/ams-calculator ] && [ ! -e /usr/lib/ams-apps ] && ! pacman -Q ams-apps 2> /dev/null \
-    && ok "календарь и калькулятор остались, теперь отдельными пакетами" || bad "программы: $(pacman -Q | grep ams-)"
-[ "$(cut -d' ' -f1 /home/maxim/before | grep -vx ams-apps | comm -23 - <(pacman -Qq | sort))" = "" ] && ok "ни один пакет не пропал" || bad "пропали пакеты"
+for name in ams-desktop ams-calendar ams-calculator ams-store ams-graphics ams-flatpak ams-portal flatpak xdg-desktop-portal; do pacman -Qk $name > /dev/null || bad "нет $name"; done
+# Вход в учётную запись, которая была до обновления: Flathub подключается сам, сеть для этого не нужна.
+systemctl start user@1000
+as_maxim() { runuser -u maxim -- env XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+for _ in {1..40}; do as_maxim systemctl --user is-active --quiet ams-flathub && break; sleep 0.5; done
+[ "$(as_maxim flatpak remotes --user --columns=name)" = flathub ] && ok "Flathub подключён и после обновления" || bad "Flathub: $(as_maxim systemctl --user status ams-flathub)"
+as_maxim systemctl --user show-environment | grep -q "^XDG_DATA_DIRS=/home/maxim/.local/share/flatpak/exports/share:" && ok "программы Flatpak попадут в меню" || bad "окружение: $(as_maxim systemctl --user show-environment)"
+[ "$(cut -d' ' -f1 /home/maxim/before | comm -23 - <(pacman -Qq | sort))" = "" ] && ok "ни один пакет не пропал" || bad "пропали пакеты"
 systemctl is-active --quiet ams-store.socket ams-power.socket && ok "служба магазина ждёт просьб" || bad "ams-store.socket"
 grep -q "^Server = " /etc/ams/store.conf || bad "адрес магазина"
 check_units
@@ -55,7 +59,7 @@ END
 )"
 echo "После отката"
 boot update-back "$(cat <<'END'
-pacman -Q | sort | cmp - /home/maxim/before && pacman -Q ams-apps && ok "после отката пакеты прежние: $(. /etc/os-release; echo "$PRETTY_NAME")" || bad "пакеты после отката"
+pacman -Q | sort | cmp - /home/maxim/before && ! pacman -Q flatpak 2> /dev/null && ok "после отката пакеты прежние: $(. /etc/os-release; echo "$PRETTY_NAME")" || bad "пакеты после отката"
 sha256sum -c /home/maxim/calendar.sum && [ -x /usr/bin/ams-calendar ] && ok "календарь и события на месте" || bad "календарь"
 check_units
 finish

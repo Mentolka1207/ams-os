@@ -15,6 +15,9 @@ sealed class Entry
     /// <summary>Файл для уменьшенной картинки, у папок его нет.</summary>
     public string Preview => IsFolder ? "" : Path;
 
+    /// <summary>То же, но только для картинок: остальные файлы незачем и открывать.</summary>
+    public string Picture => !IsFolder && Pictures.Is(Name) ? Path : "";
+
     public string Size => IsFolder ? "" : Names.Size(Bytes);
     public string Date => Time == default ? "" : Time.ToString("dd.MM.yyyy HH:mm");
 

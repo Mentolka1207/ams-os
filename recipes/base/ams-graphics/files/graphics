@@ -78,7 +78,14 @@ wanted() {
     while read -r kind name; do
         [ "$name" != "$id" ] || { echo "$kind"; return; }
     done 2> /dev/null < "${XDG_CONFIG_HOME:-$HOME/.config}/ams/graphics"
-    ! grep -qsx "PrefersNonDefaultGPU=true" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$id.desktop" "/usr/share/applications/$id.desktop" || echo power
+    # Программы Flatpak лежат в своих папках, их добавляет в XDG_DATA_DIRS сам flatpak.
+    local folders folder
+    IFS=: read -ra folders <<< "${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    for folder in "${folders[@]}"; do
+        [ -e "$folder/applications/$id.desktop" ] || continue
+        ! grep -qx "PrefersNonDefaultGPU=true" "$folder/applications/$id.desktop" || echo power
+        return
+    done
 }
 
 command=${1:-}

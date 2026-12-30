@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Открывает файл или ссылку программой по умолчанию, см. /usr/share/applications/mimeapps.list.
+# Полный набор xdg-utils угадывает рабочий стол, а в AMS он один.
+[ $# = 1 ] || { echo "Использование: xdg-open ФАЙЛ или АДРЕС" >&2; exit 1; }
+case $1 in
+    --help | --version) echo "xdg-open из AMS. Использование: xdg-open ФАЙЛ или АДРЕС"; exit ;;
+    -*) echo "Непонятный параметр: $1" >&2; exit 1 ;;
+esac
+[[ $1 = *:* || -e $1 ]] || { echo "Нет такого файла: $1" >&2; exit 2; }
+exec gio open "$1"

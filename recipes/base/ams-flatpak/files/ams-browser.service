@@ -1,0 +1,19 @@
+[Unit]
+Description=Браузер Brave с Flathub при первом входе
+Documentation=https://github.com/Mentolka1207/ams-os
+PartOf=graphical-session.target
+After=graphical-session.target ams-flathub.service ams-shell.service
+ConditionUser=!@system
+# Поставлен, удалён или отвергнут: больше эта служба ничего не делает. %S это ~/.local/state.
+ConditionPathExists=!%S/ams/browser
+# Для администратора: с этим файлом браузер не ставится никому.
+ConditionPathExists=!/etc/ams/no-browser
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/ams-flatpak/ams-flatpak browser
+Nice=10
+IOSchedulingClass=idle
+Slice=background.slice
+Restart=on-failure
+RestartSec=60

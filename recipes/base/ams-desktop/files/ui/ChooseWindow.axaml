@@ -1,0 +1,73 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Ams" x:Class="Ams.ChooseWindow"
+        Width="820" Height="560" MinWidth="320" MinHeight="300" CanMinimize="False">
+  <Window.Styles>
+    <Style Selector="Grid.narrow TextBlock.wide, Grid.narrow Button.wide, Grid.small Border.wide">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </Window.Styles>
+  <Panel>
+    <Grid x:Name="Body" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*,Auto">
+      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,8,8,4">
+        <Button x:Name="UpButton" Classes="flat" ToolTip.Tip="На уровень выше (Backspace)" Click="OnUp"><local:Icon Kind="up" /></Button>
+        <TextBox x:Name="PathBox" Grid.Column="1" Margin="6,0" CornerRadius="8" KeyDown="OnPathKey" />
+        <Button x:Name="NewFolderButton" Classes="flat" Grid.Column="2" ToolTip.Tip="Новая папка (Ctrl+Shift+N)" Click="OnNewFolder"><local:Icon Kind="folder-new" /></Button>
+        <Button Classes="flat" Grid.Column="3" ToolTip.Tip="Скрытые файлы (Ctrl+H)" Click="OnHidden"><local:Icon x:Name="HiddenIcon" Kind="eye" /></Button>
+      </Grid>
+
+      <Border Classes="wide" Grid.Row="1" Width="170" Margin="8,4,0,4">
+        <ListBox x:Name="PlacesList" SelectionChanged="OnPlace">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:Place">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <local:Icon Kind="{Binding Icon}" Stroke="{StaticResource Accent}" />
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*" Margin="8,4">
+        <Grid ColumnDefinitions="*,Auto,Auto" Margin="42,0,8,2">
+          <Button x:Name="NameColumn" Classes="column" Click="OnSortName" HorizontalContentAlignment="Left" />
+          <Button x:Name="SizeColumn" Classes="column" Grid.Column="1" Width="80" Click="OnSortSize" HorizontalContentAlignment="Right" />
+          <Button x:Name="DateColumn" Classes="column wide" Grid.Column="2" Width="130" Click="OnSortDate" HorizontalContentAlignment="Right" />
+        </Grid>
+        <ListBox x:Name="List" Grid.Row="1" Focusable="True" CornerRadius="8" DoubleTapped="OnDoubleTapped" SelectionChanged="OnSelection">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:Entry">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" Opacity="{Binding Opacity}" Height="28">
+                <Panel Width="28">
+                  <local:Icon Kind="{Binding Icon}" />
+                  <!-- Картинку легче узнать в лицо, чем по имени. -->
+                  <local:Thumbnail File="{Binding Picture}" Limit="112" Width="28" Height="28" />
+                </Panel>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted" Grid.Column="2" Width="80" Text="{Binding Size}" TextAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Classes="muted wide" Grid.Column="3" Width="130" Text="{Binding Date}" TextAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyText" Grid.Row="1" Classes="muted" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   TextWrapping="Wrap" TextAlignment="Center" Margin="16" />
+      </Grid>
+
+      <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="16,4,12,12" Spacing="10">
+        <StackPanel x:Name="Choices" Spacing="6" IsVisible="False" />
+        <Grid x:Name="NameRow" ColumnDefinitions="Auto,*" IsVisible="False">
+          <TextBlock Text="Имя" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox x:Name="NameBox" Grid.Column="1" CornerRadius="8" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <ComboBox x:Name="FilterBox" MaxWidth="320" HorizontalAlignment="Left" IsVisible="False" SelectionChanged="OnFilter" />
+          <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="1" Content="Отмена" Margin="12,0,8,0" Click="OnCancel" />
+          <Button x:Name="AcceptButton" Grid.Column="2" Classes="main" Click="OnAccept" />
+        </Grid>
+      </StackPanel>
+    </Grid>
+    <local:Overlay x:Name="Overlay" />
+  </Panel>
+</Window>

@@ -8,7 +8,10 @@
 #                   devices (яркость, батарея и Bluetooth на имитации), apps (файлы и настройки), store (магазин),
 #                   graphics (Vulkan и выбор видеокарты), wine (программы Windows),
 #                   theme (темы), panel (пространства, история уведомлений, трей),
-#                   screens (два экрана), x11 (программы X11), kitty (терминал) или vmware
+#                   screens (два экрана), x11 (программы X11), kitty (терминал), vmware,
+#                   portal (выбор файлов и тема для программ в песочнице)
+#                   или flatpak (Flatpak и раздел Flathub в магазине, на своём хранилище)
+#                   Отдельно от всех частей запускается flathub: настоящий Flathub и Brave, нужна сеть
 # Образ не меняется: каждый запуск работает на временной копии изменений.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -24,7 +27,7 @@ if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
     echo "Машин сразу: $most"
     mkdir -p out/logs
     trap 'trap - INT TERM; kill 0' INT TERM
-    parts=(desktop devices panel apps store graphics wine power boot theme screens x11 kitty vmware)
+    parts=(desktop devices panel apps store graphics wine power boot theme screens x11 kitty vmware portal flatpak)
     for part in "${parts[@]}"; do
         rm -f "out/logs/part-$part.ok"
         while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n || true; done
@@ -44,6 +47,8 @@ fi
 # shellcheck source=ci/lib.sh
 . ci/lib.sh
 serve_repo
+# Brave ставится при первом входе и скачал бы полтора гигабайта в каждой проверке. Он нужен только в части flathub.
+[ "${2:-}" = flathub ] || tmpfiles+=$'\n'"f+ /etc/ams/no-browser 0644 root root -"
 args+=(-m 2048
     -drive "if=none,id=disk,format=raw,snapshot=on,file=$disk"
     -device virtio-blk-pci,drive=disk,bootindex=1
@@ -82,7 +87,7 @@ if [ "${1:-}" != test ]; then
 fi
 
 part=$2
-case $part in boot | desktop | power | devices | apps | store | graphics | wine | theme | panel | screens | x11 | kitty | vmware) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
+case $part in boot | desktop | power | devices | apps | store | graphics | wine | theme | panel | screens | x11 | kitty | vmware | portal | flatpak | flathub) ;; *) echo "нет такой части: $part" >&2; exit 1 ;; esac
 wants() { [ "$part" = "$1" ]; }
 
 # Обычная прошивка Ubuntu не видит диски PVSCSI, для них есть отдельный пакет.
@@ -1921,6 +1926,364 @@ finish
 END
 )
 
+# Порталы. Просим помощника ams-portal прямо: общая служба закрыла бы окно вместе с командой, которая его просила.
+portal=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+sleep 1
+home=/home/tester
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+bus() { as_tester env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus gdbus "$@"; }
+backend() { bus call --session --timeout 100 --dest org.freedesktop.impl.portal.desktop.ams --object-path /org/freedesktop/portal/desktop --method "org.freedesktop.impl.portal.$@"; }
+front() { bus call --session --timeout 30 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method "$@"; }
+logs() { journalctl --no-pager -b -n 40 -o cat _UID=$(id -u tester); }
+# Путь для портала: байты с нулём в конце. Записи b'текст' команда gdbus из glib 2.88 портит при отправке.
+bytes() { printf '[%s byte 0]' "$(printf %s "$1" | od -An -v -tu1 | tr -s ' \n' '\n' | sed '/^$/d; s/.*/byte &,/' | tr '\n' ' ')"; }
+# Просьба уходит в фоне, ответ ложится в /tmp/answer.
+request() { backend "$@" > /tmp/answer 2>&1 & asking=$!; wait_for opened ams-portal || bad "окно портала: $(cat /tmp/answer) $(logs)"; sleep 1.5; }
+answered() { wait $asking; grep -qF -- "$1" /tmp/answer; }
+
+base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAAoElEQVR42u3RAQ0AAAjDsJvEJCrvA5pMwZrs6HIWABZgARZgARZgAQYswAIswAIswAIMWIAFWIAFWIAFWIABC7AAC7AAC7AAAxZgARZgARZgAQYswAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AAA7YAsAALsAALsAALMGABFmABFmABFmDAAizAAizAAizAAgxYgAVYgAVYgAX4VwXk0AsJGXnWCAAAAABJRU5ErkJggg== > $home/Загрузки/a.png
+echo текст > "$home/Загрузки/b #1%.txt"
+echo ещё > "$home/Загрузки/c.txt"
+mkdir $home/Загрузки/папка
+chown -R tester: $home
+filters="'filters': <[('Текст', [(uint32 1, 'text/plain')]), ('Картинки', [(uint32 0, '*.png')])]>"
+request FileChooser.OpenFile /test/one org.example.App "" "Что отправить" "{'multiple': <true>, $filters, 'choices': <[('ro', 'Только чтение', @a(ss) [], 'true')]>}"
+ask shot portal-open
+as_tester niri msg windows | grep -A3 ams-portal | grep -q "Is floating: yes" && ok "окно выбора лежит поверх остальных" || bad "окно: $(as_tester niri msg windows)"
+# Папка, «b #1%.txt», c.txt. Картинки прячет фильтр.
+ask keys end
+ask keys shift+up
+ask keys ctrl+ret
+answered "['file:///home/tester/%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8/b%20%231%25.txt', 'file:///home/tester/%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8/c.txt']" \
+    && grep -q "(uint32 0," /tmp/answer && grep -qF "[('ro', 'true')]" /tmp/answer && grep -q "'current_filter': <('Текст'" /tmp/answer && ok "выбрано два файла" || bad "выбор: $(cat /tmp/answer) $(logs)"
+request FileChooser.OpenFile /test/two org.example.App "" "" "{}"
+ask keys esc
+answered "(uint32 1," && ok "Esc это отказ" || bad "отказ: $(cat /tmp/answer)"
+request FileChooser.OpenFile /test/folder "" "" "" "{'directory': <true>}"
+ask keys end
+ask keys ctrl+ret
+answered "%D0%BF%D0%B0%D0%BF%D0%BA%D0%B0'" && ok "выбрана папка" || bad "папка: $(cat /tmp/answer)"
+
+request FileChooser.SaveFile /test/three org.example.App "" "" "{'current_name': <'c.txt'>, 'current_folder': <$(bytes "$home/Загрузки")>}"
+ask shot portal-save
+ask keys ret
+sleep 1
+ask shot portal-replace
+ask keys esc
+sleep 0.5
+opened ams-portal && ok "о замене файла спрашивают" || bad "замена без вопроса: $(cat /tmp/answer)"
+ask type new
+ask keys ret
+answered "/new" && grep -q "(uint32 0," /tmp/answer && ok "имя для сохранения" || bad "сохранение: $(cat /tmp/answer)"
+request FileChooser.SaveFiles /test/many org.example.App "" "" "{'current_folder': <$(bytes "$home/Загрузки")>, 'files': <[$(bytes c.txt), $(bytes d.txt)]>}"
+ask keys ctrl+ret
+answered "c%20%282%29.txt" && grep -q "/d.txt" /tmp/answer && ok "несколько файлов, занятое имя меняется" || bad "SaveFiles: $(cat /tmp/answer)"
+
+request AppChooser.ChooseApplication /test/app org.example.App "" "['ams-files']" "{'filename': <'c.txt'>}"
+ask shot portal-apps
+ask keys ret
+answered "'choice': <'ams-files'>" && ok "выбор программы" || bad "AppChooser: $(cat /tmp/answer)"
+request Access.AccessDialog /test/access org.example.App "" "Включить камеру?" "" "Программа хочет показать тебя." "{'grant_label': <'_Включить'>}"
+ask shot portal-access
+ask keys ret
+answered "(uint32 1," && ok "Enter ничего не разрешает" || bad "Access: $(cat /tmp/answer)"
+request Access.AccessDialog /test/access2 org.example.App "" "Включить камеру?" "" "" "{}"
+ask keys tab
+ask keys ret
+answered "(uint32 0," && ok "разрешение дано кнопкой" || bad "Access: $(cat /tmp/answer)"
+request FileChooser.OpenFile /test/close "" "" "" "{}"
+sender=$(bus call --session --dest org.freedesktop.impl.portal.desktop.ams --object-path /test/close --method org.freedesktop.impl.portal.Request.Close)
+answered "(uint32" && wait_for closed ams-portal && ok "программа может закрыть окно сама" || bad "Close: $sender $(cat /tmp/answer)"
+
+# Тема. Общая служба читает её через ams-portal.
+theme() { front org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance "$1"; }
+[ "$(theme color-scheme)" = "(<uint32 1>,)" ] && ok "программы знают, что тема тёмная" || bad "тема: $(theme color-scheme 2>&1) $(logs)"
+bus monitor --session --dest org.freedesktop.portal.Desktop > /tmp/signals 2>&1 &
+sleep 1
+as_tester ams-theme light
+light() { [ "$(theme color-scheme)" = "(<uint32 2>,)" ]; }
+wait_for light && ok "светлая тема доходит до программ" || bad "светлая: $(theme color-scheme) $(cat $home/.config/ams/colors/portal)"
+wait_for grep -q "SettingChanged ('org.freedesktop.appearance', 'color-scheme', <uint32 2>)" /tmp/signals && ok "о смене темы программы узнают сразу" || bad "сигнал: $(cat /tmp/signals)"
+kill %%
+request FileChooser.OpenFile /test/light "" "" "" "{}"
+ask shot portal-light
+ask keys esc
+answered "(uint32 1," || bad "светлое окно: $(cat /tmp/answer)"
+
+# Уведомления через портал и общие папки документов.
+backend Notification.AddNotification org.example.App one "{'title': <'Письмо'>, 'body': <'От Маши'>, 'buttons': <[{'label': <'Прочесть'>, 'action': <'app.read'>}]>}"
+sleep 1
+ask shot portal-notification
+as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell state | grep -q Письмо && ok "уведомление на панели" || ok "уведомление отправлено, см. снимок"
+for part in FileChooser OpenURI Settings Notification Documents; do
+    path=desktop; name=Desktop
+    [ $part != Documents ] || { path=documents; name=Documents; }
+    bus introspect --session --dest org.freedesktop.portal.$name --object-path /org/freedesktop/portal/$path | grep -q "org.freedesktop.portal.$part " && ok "портал $part" || bad "нет портала $part"
+done
+findmnt -no FSTYPE /run/user/$(id -u tester)/doc | grep -q fuse && ok "папка документов подключена" || bad "документы: $(logs)"
+check_qml
+finish
+END
+)
+
+# Flatpak без чужих серверов: среда и программы собираются прямо в машине, хранилище подписано своим ключом.
+flatpak=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+home=/home/tester
+opened() { as_tester niri msg windows | grep -q "App ID: \"$1\""; }
+closed() { ! opened "$1"; }
+titled() { as_tester niri msg windows | grep -q "Title: \"$1\""; }
+start() { as_tester niri msg action spawn -- "$@"; }
+flat() { as_tester env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus XDG_DATA_DIRS="$(as_tester systemctl --user show-environment | sed -n 's/^XDG_DATA_DIRS=//p')" "$@"; }
+helper() { flat /usr/lib/ams-flatpak/ams-flatpak "$@"; }
+has() { flat flatpak info "$1" > /dev/null 2>&1; }
+gone() { ! has "$1"; }
+logs() { journalctl --no-pager -b -n 40 -o cat _UID=$(id -u tester); }
+
+# Что есть сразу после первого входа.
+wait_for as_tester systemctl --user is-active ams-flathub
+[ "$(flat flatpak remotes --user --columns=name,url | tr -s '\t ' ' ')" = "flathub https://dl.flathub.org/repo/" ] && ok "Flathub подключён сам" || bad "Flathub: $(flat flatpak remotes; logs)"
+grep -q 'XDG_DOWNLOAD_DIR="$HOME/Загрузки"' $home/.config/user-dirs.dirs && [ -d $home/Загрузки ] && ok "папка загрузок известна программам" || bad "user-dirs: $(cat $home/.config/user-dirs.dirs)"
+[ ! -e /var/lib/greeter/.local/share/flatpak ] && [ ! -e /root/.local/share/flatpak ] && ok "root и экрану входа Flathub не нужен" || bad "лишний Flathub"
+as_tester systemctl --user show ams-browser --property=ConditionResult --value | grep -qx no && ok "с файлом /etc/ams/no-browser браузер не ставится" || bad "ams-browser: $(as_tester systemctl --user status ams-browser)"
+flat flatpak remote-delete --user --force flathub
+as_tester systemctl --user restart ams-flathub
+[ -z "$(flat flatpak remotes --user)" ] && ok "отключённый Flathub сам не возвращается" || bad "Flathub вернулся"
+
+# Среда: bash, несколько команд и их библиотеки. Программа показывает, что ей видно.
+made=/srv/flat
+install -d -o tester $made
+cat > $made/make <<'MAKE'
+set -e
+cd /srv/flat
+export GNUPGHOME=$PWD/keys
+[ -d keys ] || { mkdir -m 700 keys; gpg --batch --quiet --passphrase "" --quick-gen-key "Проверка <test@example.org>" ed25519 sign never; }
+key=$(gpg --list-keys --with-colons | awk -F: '/^fpr/ { print $10; exit }')
+if [ ! -d platform ]; then
+    mkdir -p platform/files/{bin,lib,etc,share}
+    ln -s lib platform/files/lib64
+    for name in bash cat ls id env sleep mkdir; do
+        cp /usr/bin/$name platform/files/bin/
+        ldd /usr/bin/$name | sed -n 's/.*=> \([^ ]*\).*/\1/p; s/^\t\(\/[^ ]*\).*/\1/p' | xargs -I {} cp -nL {} platform/files/lib/
+    done
+    ln -s bash platform/files/bin/sh
+    printf '[Runtime]\nname=org.ams.Platform\nruntime=org.ams.Platform/x86_64/1\nsdk=org.ams.Platform/x86_64/1\n' > platform/metadata
+    flatpak build-export --disable-sandbox --runtime --files=files --gpg-sign=$key --gpg-homedir=keys repo platform 1
+fi
+# app <имя> <название> <версия> <разрешения>
+app() {
+    local id=org.ams.$1 name=$2 version=$3
+    rm -rf app
+    mkdir -p app/files/bin app/files/share/app-info/{xmls,icons/flatpak/{64x64,128x128}} app/export/share/{applications,icons/hicolor/64x64/apps}
+    printf '[Application]\nname=%s\nruntime=org.ams.Platform/x86_64/1\nsdk=org.ams.Platform/x86_64/1\ncommand=run\n\n%b' "$id" "$4" > app/metadata
+    printf '#!/bin/sh\necho "%s %s"\necho "$@" > "$XDG_DATA_HOME/../started"\nls /home/tester > "$XDG_DATA_HOME/../home" 2>&1\n' "$name" "$version" > app/files/bin/run
+    chmod 755 app/files/bin/run
+    printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=run %%U\nMimeType=x-scheme-handler/https;x-scheme-handler/http;text/html;\n' "$name" "$id" > app/export/share/applications/$id.desktop
+    base64 -d icon > app/files/share/app-info/icons/flatpak/64x64/$id.png
+    cp app/files/share/app-info/icons/flatpak/{64x64,128x128}/$id.png
+    cp app/files/share/app-info/icons/flatpak/64x64/$id.png app/export/share/icons/hicolor/64x64/apps/
+    gzip -c > app/files/share/app-info/xmls/$id.xml.gz <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<components version="0.8" origin="flatpak"><component type="desktop-application"><id>$id</id><name>$name</name>
+<summary xml:lang="ru">Программа для проверки магазина</summary><summary>Test</summary>
+<description><p xml:lang="ru">Она почти ничего не делает.</p></description><developer><name>AMS</name></developer><project_license>MIT</project_license>
+<launchable type="desktop-id">$id.desktop</launchable><icon type="cached" width="64" height="64">$id.png</icon><icon type="cached" width="128" height="128">$id.png</icon>
+<categories><category>Utility</category></categories><releases><release version="$version" timestamp="17${version}0000000"><description><p xml:lang="ru">Стало лучше.</p></description></release></releases>
+<bundle type="flatpak" runtime="org.ams.Platform/x86_64/1">app/$id/x86_64/stable</bundle></component></components>
+XML
+    flatpak build-export --disable-sandbox --gpg-sign=$key --gpg-homedir=keys repo app stable
+}
+app Hello Привет $1 '[Context]\nshared=network;\nfilesystems=home:ro;\n'
+[ "$1" != 1 ] || app Other Другая 1 ''
+flatpak build-update-repo --gpg-sign=$key --gpg-homedir=keys repo
+gpg --export $key > key.gpg
+MAKE
+echo iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATUlEQVR42u3PQQkAAAgEsCtpSVNeBN/CYAWW7PwmICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHApaKHw4u22I90AAAAASUVORK5CYII= > $made/icon
+flat bash $made/make 1 > /tmp/make 2>&1 && ok "своё хранилище Flatpak собрано" || bad "хранилище: $(tail -n 20 /tmp/make)"
+flat flatpak remote-add --user --gpg-import=$made/key.gpg flathub file://$made/repo && ok "оно подключено под именем flathub" || bad "remote-add"
+
+# Терминал.
+flat flatpak install -y flathub org.ams.Hello > /tmp/install 2>&1 && ok "flatpak install без root и без --user" || bad "install: $(cat /tmp/install)"
+[ "$(flat flatpak run org.ams.Hello раз два)" = "Привет 1" ] && [ "$(cat $home/.var/app/org.ams.Hello/started)" = "раз два" ] && ok "программа работает в песочнице" || bad "run: $(flat flatpak run org.ams.Hello 2>&1)"
+grep -q Загрузки $home/.var/app/org.ams.Hello/home || bad "home:ro: $(cat $home/.var/app/org.ams.Hello/home)"
+flat flatpak run --command=bash org.ams.Hello -c 'echo > ~/../../../x || echo > /home/tester/x' 2> /dev/null; [ ! -e $home/x ] && ok "чужие файлы ей не изменить" || bad "песочница пропустила запись"
+flat flatpak run --command=id org.ams.Hello | grep -q "uid=$(id -u tester)" || bad "id в песочнице"
+flat flatpak uninstall -y org.ams.Hello > /dev/null 2>&1 && gone org.ams.Hello && ok "flatpak uninstall" || bad "uninstall"
+flat flatpak uninstall -y --unused > /dev/null 2>&1
+
+# Магазин.
+start ams-store flathub
+wait_for opened ams-store && ok "раздел Flathub открывается" || bad "магазин: $(logs)"
+as_tester niri msg action maximize-column
+wait_for test -e $home/.local/share/flatpak/appstream/flathub/x86_64/active/appstream.xml.gz && ok "каталог загружен" || bad "каталог: $(helper refresh; logs)"
+sleep 2
+ask shot flatpak-list
+ask type jnrh
+sleep 1
+ask shot flatpak-nothing
+ask keys esc
+sleep 0.5
+ask keys down
+sleep 0.5
+ask keys end
+ask keys ret
+sleep 3
+ask shot flatpak-page
+ask keys tab
+ask keys ret
+wait_for has org.ams.Hello && ok "программа поставлена из окна" || bad "установка: $(helper list; logs)"
+sleep 2
+ask shot flatpak-installed
+rm -f $home/.var/app/org.ams.Hello/started
+ask keys tab
+ask keys ret
+wait_for test -e $home/.var/app/org.ams.Hello/started && ok "и запускается оттуда же" || bad "запуск: $(logs)"
+wait_for as_tester test -e $home/.local/share/flatpak/exports/share/applications/org.ams.Hello.desktop && ok "она есть в меню" || bad "меню"
+as_tester niri msg action close-window
+wait_for closed ams-store
+
+# Новая версия.
+flat bash $made/make 2 > /tmp/make 2>&1 || bad "вторая версия: $(tail -n 20 /tmp/make)"
+helper updates | grep -q "app/org.ams.Hello/x86_64/stable" && ok "обновление видно" || bad "updates: $(helper updates)"
+helper refresh > /dev/null
+start ams-store flathub org.ams.Hello
+wait_for titled Магазин
+as_tester niri msg action maximize-column
+sleep 4
+ask shot flatpak-update
+ask keys tab
+ask keys tab
+ask keys ret
+updated() { [ "$(flat flatpak run org.ams.Hello)" = "Привет 2" ]; }
+wait_for updated && ok "обновление из окна" || bad "обновление: $(helper list; logs)"
+sleep 2
+ask keys tab
+ask keys tab
+ask keys ret
+sleep 1
+ask shot flatpak-remove
+ask keys shift+tab
+ask keys ret
+wait_for gone org.ams.Hello && ok "удаление из окна" || bad "удаление: $(logs)"
+sleep 1
+flat flatpak list --runtime | grep -q org.ams.Platform && bad "среда осталась" || ok "ненужная среда удалена вместе с программой"
+[ -d $home/.var/app/org.ams.Hello ] && ok "настройки программы остались" || bad "настройки пропали"
+as_tester niri msg action close-window
+wait_for closed ams-store
+
+# Помощник: чужие имена, отказ, данные, отсутствие связи.
+for name in "install runtime" "install --help" "install app/../x86_64/stable" "remove app/a/x86_64" "нет"; do helper $name | grep -q "Непонятная просьба" || bad "$name: $(helper $name)"; done
+/usr/lib/ams-flatpak/ams-flatpak install app/org.ams.Hello/x86_64/stable | grep -q "а не root" && ok "root программу не поставит" || bad "root"
+helper info app/org.ams.Hello/x86_64/stable > /tmp/info
+grep -q "^size.[1-9]" /tmp/info && grep -qP "^perm\tContext\tfilesystems\thome:ro;" /tmp/info && gone org.ams.Hello && ok "размер и разрешения видны до установки" || bad "info: $(cat /tmp/info)"
+helper install app/org.ams.Hello/x86_64/stable > /tmp/progress; grep -q "^progress" /tmp/progress && has org.ams.Hello || bad "install: $(cat /tmp/progress)"
+helper remove app/org.ams.Hello/x86_64/stable data | grep -qx ok && [ ! -e $home/.var/app/org.ams.Hello ] && ok "удаление вместе с данными" || bad "данные остались"
+mv $made/repo $made/away
+helper install app/org.ams.Other/x86_64/stable > /tmp/answer; grep -q "^error" /tmp/answer && ok "без хранилища понятная ошибка: $(cat /tmp/answer)" || bad "без хранилища: $(cat /tmp/answer)"
+mv $made/away $made/repo
+
+# Браузер по умолчанию. Пока его нет, ссылки ведут на его страницу в магазине.
+flat gio mime x-scheme-handler/https | grep -q ams-browser.desktop && ok "без браузера ссылки открывает AMS" || bad "gio mime: $(flat gio mime x-scheme-handler/https)"
+ask keys meta_l+b
+wait_for opened ams-store && ok "Win+B без браузера открывает магазин" || bad "Win+B: $(logs)"
+as_tester niri msg action close-window
+wait_for closed ams-store
+flat xdg-open /нет 2>&1 | grep -q "Нет такого файла" || bad "xdg-open: нет файла"
+helper install app/org.ams.Other/x86_64/stable > /dev/null
+mkdir -p $home/.config
+printf '[Default Applications]\nx-scheme-handler/https=org.ams.Other.desktop\n' > $home/.config/mimeapps.list; chown tester: $home/.config/mimeapps.list
+start xdg-open "https://example.org/a?b=c d"
+wait_for grep -q "https://example.org/a?b=c" $home/.var/app/org.ams.Other/started && ok "xdg-open отдаёт ссылку программе Flatpak" || bad "xdg-open: $(logs)"
+rm $home/.var/app/org.ams.Other/started
+ask keys meta_l+b
+wait_for test -e $home/.var/app/org.ams.Other/started && ok "Win+B открывает выбранный браузер" || bad "Win+B: $(logs)"
+
+# Установка для всех: её делает администратор.
+flatpak remote-add --system --gpg-import=$made/key.gpg flathub file://$made/repo && flatpak install -y --system flathub org.ams.Hello > /tmp/system 2>&1 \
+    && [ "$(flat flatpak run org.ams.Hello)" = "Привет 2" ] && ok "sudo flatpak ставит программу для всех" || bad "system: $(cat /tmp/system)"
+check_qml
+finish
+END
+)
+
+# Настоящий Flathub. Не входит в «все части»: результат зависит от чужого сервера.
+flathub=$(cat <<'END'
+greeter_ready
+type_password
+wait_for as_tester niri msg version && wait_for layer tester ams-panel || bad "сеанс не начался"
+user_env() { as_tester systemctl --user show-environment; }
+user_log() { journalctl --no-pager -b -n "${2:-30}" -o cat _SYSTEMD_USER_UNIT="$1"; }
+wait_for as_tester systemctl --user is-active ams-flathub && ok "Flathub подключён" || bad "ams-flathub: $(user_log ams-flathub.service)"
+as_tester flatpak remotes --columns=name,url,options
+user_env | grep XDG_DATA_DIRS
+for name in niri quickshell dbus-broker; do
+    tr '\0' '\n' < /proc/$(pgrep -u tester -x $name | head -n 1)/environ | grep -q "XDG_DATA_DIRS=.*/flatpak/exports/share" && ok "$name видит программы Flatpak" || bad "XDG_DATA_DIRS у $name"
+done
+sleep 4
+ask shot flathub-start
+cat /home/tester/.config/user-dirs.dirs
+for i in {1..120}; do
+    [ ! -e /home/tester/.local/state/ams/browser ] || break
+    sleep 10
+    as_tester /usr/lib/ams-flatpak/ams-flatpak state
+done
+[ -e /home/tester/.local/state/ams/browser ] && ok "Brave поставился сам за $((i * 10)) с" || bad "Brave: $(user_log ams-browser.service)"
+sleep 2
+ask shot flathub-ready
+as_tester flatpak list
+as_tester flatpak run --command=sh com.brave.Browser -c 'cat /.flatpak-info; id; ls /app; ls ~' && ok "песочница запускается" || bad "песочница"
+as_tester flatpak info --show-permissions com.brave.Browser
+as_tester niri msg action spawn -- xdg-open https://example.org
+brave() { as_tester niri msg windows | grep -qi 'App ID: .*brave'; }
+wait_for brave && ok "xdg-open открыл Brave" || bad "Brave не открылся: $(as_tester niri msg windows; journalctl --no-pager -b -n 60 _UID=$(id -u tester))"
+sleep 15
+as_tester niri msg windows
+ask shot flathub-brave
+# Окно выбора файлов для настоящей программы из песочницы.
+portal() { as_tester niri msg windows | grep -q 'App ID: "ams-portal"'; }
+echo '<title>Файл из портала</title>' > /home/tester/Загрузки/a.html; chown tester: /home/tester/Загрузки/a.html
+ask keys ctrl+o
+wait_for portal && ok "Ctrl+O в Brave открывает окно AMS" || bad "портал: $(journalctl --no-pager -b -n 40 -o cat _UID=$(id -u tester))"
+sleep 2
+ask shot flathub-open
+ask keys end
+ask keys ret
+wait_for eval 'as_tester niri msg windows | grep -q "Файл из портала"' && ok "Brave открыл выбранный файл" || bad "файл: $(as_tester niri msg windows)"
+flat() { as_tester env "$(user_env | grep ^XDG_DATA_DIRS=)" "$@"; }
+flat flatpak run --command=sh com.brave.Browser -c '[ -S "${PULSE_SERVER#unix:}" ]' && ok "сокет звука виден в песочнице" || bad "звук: $(flat flatpak run --command=env com.brave.Browser | grep -i pulse)"
+as_tester systemctl --user is-active pipewire-pulse.socket pipewire-pulse.service
+du -sh /home/tester/.local/share/flatpak
+# Магазин с настоящим каталогом.
+as_tester niri msg action spawn -- ams-store flathub
+store() { as_tester niri msg windows | grep -q 'App ID: "ams-store"'; }
+wait_for store || bad "магазин не открылся"
+as_tester niri msg action maximize-column
+sleep 25
+ask shot flathub-store
+ask type vlc
+sleep 2
+ask shot flathub-search
+ask keys ret
+sleep 15
+ask shot flathub-page
+ps -o rss,etimes,cmd -C ams-desktop
+as_tester niri msg action close-window
+# Удалённый Brave не возвращается.
+as_tester /usr/lib/ams-flatpak/ams-flatpak remove app/com.brave.Browser/x86_64/stable | tail -n 1
+as_tester systemctl --user restart ams-browser
+sleep 10
+as_tester flatpak info com.brave.Browser > /dev/null 2>&1 && bad "Brave вернулся" || ok "удалённый Brave сам не возвращается"
+journalctl --no-pager -b -o cat _UID=$(id -u tester) | grep -iE 'portal|flatpak|brave' | tail -n 60
+finish
+END
+)
+
 # run_desktop <имя журнала> <скрипт> [параметры QEMU]
 run_desktop() {
     local log=$1 script=$2
@@ -1957,6 +2320,27 @@ if wants power; then
 $power"
         grep -aq "reboot: $last" "out/logs/power-$name.log" || { echo "ОШИБКА: после $name нет строки «reboot: $last»" >&2; exit 1; }
     done
+fi
+
+if wants flatpak; then
+    echo "Flatpak и раздел Flathub на своём хранилище, без сети"
+    run_desktop flatpak "$flatpak"
+fi
+
+if wants portal; then
+    echo "Порталы: выбор файлов, программ, тема и уведомления"
+    run_desktop portal "$portal"
+fi
+
+if wants flathub; then
+    echo "Настоящий Flathub и Brave, нужна сеть"
+    # Дома у tester отдельный диск: в образе места на Brave не хватит.
+    truncate -s 16G "$tmp/home.raw"
+    mkfs.btrfs --quiet "$tmp/home.raw"
+    desktop_args=(-smbios "$(credential systemd.extra-unit.desktop-user.service <<< "${user_unit/ExecStart=/ExecStart=/usr/bin/mount /dev/disk/by-id/virtio-home /home
+ExecStart=}")" "${desktop_args[@]:2}")
+    BOOT_TIMEOUT=1800 run_desktop flathub "$flathub" -m 4096 \
+        -drive "if=none,id=home,format=raw,file=$tmp/home.raw" -device virtio-blk-pci,drive=home,serial=home
 fi
 
 if wants devices; then

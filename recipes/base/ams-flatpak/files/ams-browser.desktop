@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Браузер
+Name[en]=Browser
+Comment=Открыть браузер, а если его нет, поставить
+Exec=/usr/bin/ams-browser %U
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;

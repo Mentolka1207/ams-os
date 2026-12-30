@@ -46,7 +46,7 @@ sealed class AppIcon : Control
     }
 }
 
-/// <summary>Список программ и страница одной из них. Ставит и удаляет служба ams-store.</summary>
+/// <summary>Раздел AMS: список программ и страница одной из них, ставит и удаляет служба ams-store. Раздел Flathub: FlathubView.</summary>
 sealed partial class StoreWindow : Window
 {
     readonly Store store = new();
@@ -54,25 +54,92 @@ sealed partial class StoreWindow : Window
     StoreApp? shown;
     // Программа, которую открыли из панели: её страница появится, как только загрузится каталог.
     string wanted;
-    bool working, refreshing;
+    bool working, refreshing, closing;
+    bool InFlathub => Flathub.IsVisible;
 
-    public StoreWindow(string argument)
+    /// <summary>flathub открывает раздел Flathub, а id в нём страницу программы.</summary>
+    public StoreWindow(string argument, string id = "")
     {
-        wanted = argument;
+        var flathub = argument == "flathub";
+        wanted = flathub ? "" : argument;
         InitializeComponent();
+        Flathub.Overlay = Overlay;
+        Flathub.Changed += ShowHeader;
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Apps.Tapped += (_, e) => { if ((e.Source as Visual)?.DataContext is StoreRow row) Open(row.App); };
-        Overlay.FocusLost += () => Page.Focus();
+        Overlay.FocusLost += () => { if (InFlathub) Flathub.TakeFocus(); else Page.Focus(); };
+        Closing += OnClosing;
         // Программу могли поставить или удалить в терминале.
-        Activated += (_, _) => { if (!working) Reload(); };
+        Activated += (_, _) =>
+        {
+            if (InFlathub)
+                Flathub.Recheck();
+            else if (!working)
+                Reload();
+        };
         Opened += (_, _) =>
         {
             Refresh();
             // Страница могла открыться раньше самого окна, фокус тогда теряется.
-            if (shown != null)
+            if (InFlathub)
+                Flathub.TakeFocus();
+            else if (shown != null)
                 Page.Focus();
         };
         Reload();
+        if (flathub)
+            ShowSection(true, id);
+        else
+            ShowHeader();
+    }
+
+    void ShowSection(bool flathub, string id = "")
+    {
+        if (working && flathub)
+            return;
+        Flathub.IsVisible = flathub;
+        Trouble.IsVisible = !flathub && !string.IsNullOrEmpty(TroubleText.Text);
+        if (flathub)
+        {
+            Apps.IsVisible = Page.IsVisible = Empty.IsVisible = false;
+            Flathub.Start(id);
+            ShowHeader();
+            UpdateLayout();
+            Flathub.TakeFocus();
+        }
+        else
+        {
+            ShowList();
+            Apps.Focus();
+        }
+    }
+
+    void ShowHeader()
+    {
+        var heading = InFlathub ? Flathub.Heading : shown?.Name;
+        Heading.Text = heading;
+        Heading.IsVisible = BackButton.IsVisible = heading != null;
+        Sections.IsVisible = heading == null;
+        OwnButton.Classes.Set("now", !InFlathub);
+        FlathubButton.Classes.Set("now", InFlathub);
+        Loading.IsVisible = InFlathub ? Flathub.Loading : refreshing;
+    }
+
+    void OnOwn(object? sender, RoutedEventArgs e) => ShowSection(false);
+    void OnFlathub(object? sender, RoutedEventArgs e) => ShowSection(true);
+
+    /// <summary>Установка с Flathub живёт вместе с окном. Служба AMS доделает своё и без него.</summary>
+    async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (!Flathub.Working || closing)
+            return;
+        e.Cancel = true;
+        var answer = await Overlay.Ask("Остановить установку?", "Программа с Flathub ещё ставится. Скачанное не пропадёт, в следующий раз загрузка продолжится.", ["Остановить", "Подождать"], danger: true);
+        if (answer.Button != 0)
+            return;
+        Flathub.Cancel();
+        closing = true;
+        Close();
     }
 
     void Reload()
@@ -95,6 +162,8 @@ sealed partial class StoreWindow : Window
             Apps.ItemsSource = rows;
             Apps.SelectedItem = rows.FirstOrDefault(row => row.App.Id == chosen) ?? rows.FirstOrDefault();
         }
+        if (InFlathub)
+            return;
         if (shown != null && apps.FirstOrDefault(app => app.Id == shown.Id) is { } fresh)
             Fill(fresh);
         else if (wanted != "" && apps.FirstOrDefault(app => app.Id == wanted) is { } asked)
@@ -107,13 +176,16 @@ sealed partial class StoreWindow : Window
     {
         if (refreshing)
             return;
-        refreshing = Loading.IsVisible = true;
+        refreshing = true;
+        TroubleText.Text = "";
         Trouble.IsVisible = false;
+        ShowHeader();
         Reload();
         var problem = await store.Ask("refresh");
-        refreshing = Loading.IsVisible = false;
+        refreshing = false;
+        ShowHeader();
         TroubleText.Text = problem + (problem != null && apps.Count > 0 ? ".\nПоказан каталог, загруженный раньше." : "");
-        Trouble.IsVisible = problem != null;
+        Trouble.IsVisible = problem != null && !InFlathub;
         if (!working)
             Reload();
         if (problem != null && apps.Count == 0)
@@ -124,10 +196,10 @@ sealed partial class StoreWindow : Window
     {
         var leaving = shown != null;
         shown = null;
-        Page.IsVisible = BackButton.IsVisible = false;
+        Page.IsVisible = false;
         Apps.IsVisible = true;
         Empty.IsVisible = apps.Count == 0;
-        Heading.Text = "Магазин";
+        ShowHeader();
         UpdateLayout();
         if (leaving || !IsKeyboardFocusWithin)
         {
@@ -144,7 +216,7 @@ sealed partial class StoreWindow : Window
         Problem.IsVisible = false;
         Apps.SelectedItem = (Apps.ItemsSource as List<StoreRow>)?.FirstOrDefault(row => row.App.Id == app.Id);
         Apps.IsVisible = Empty.IsVisible = false;
-        Page.IsVisible = BackButton.IsVisible = true;
+        Page.IsVisible = true;
         Shots.Children.Clear();
         Fill(app);
         foreach (var file in app.Shots)
@@ -173,7 +245,7 @@ sealed partial class StoreWindow : Window
     {
         shown = app;
         var old = Store.Compare(store.System, app.Needs) < 0;
-        Heading.Text = app.Name;
+        ShowHeader();
         PageIcon.Path = app.Icon;
         PageSummary.Text = app.Summary;
         var version = app.Version.Split('-')[0];
@@ -243,15 +315,32 @@ sealed partial class StoreWindow : Window
         }
     }
 
-    void OnBack(object? sender, RoutedEventArgs e) => ShowList();
+    void OnBack(object? sender, RoutedEventArgs e) => Back();
+
+    void Back()
+    {
+        if (InFlathub)
+            Flathub.Back();
+        else
+            ShowList();
+    }
+
     void OnRetry(object? sender, RoutedEventArgs e) => Refresh();
 
     void OnKey(object? sender, KeyEventArgs e)
     {
-        if (Overlay.IsVisible || e.KeyModifiers != KeyModifiers.None)
+        if (Overlay.IsVisible)
             return;
-        if (e.Key == Key.Escape && Page.IsVisible)
-            ShowList();
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.D1 or Key.D2 && Sections.IsVisible)
+        {
+            ShowSection(e.Key == Key.D2);
+            e.Handled = true;
+            return;
+        }
+        if (e.KeyModifiers != KeyModifiers.None)
+            return;
+        if (e.Key == Key.Escape && Heading.IsVisible)
+            Back();
         else if (e.Key == Key.Enter && Apps.IsVisible && Apps.IsKeyboardFocusWithin && Apps.SelectedItem is StoreRow row)
             Open(row.App);
         else

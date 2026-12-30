@@ -1,0 +1,32 @@
+[package]
+name = "ams-flatpak"
+version = "1"
+release = 1
+description = "Flathub у каждого пользователя, браузер по умолчанию и установка программ для «Магазина»"
+url = "https://github.com/Mentolka1207/ams-os"
+license = ["MIT"]
+depends = ["glibc", "bash", "coreutils", "flatpak", "glib2", "systemd"]
+makedepends = ["cross-gcc"]
+
+[build]
+script = '''
+lib=$pkgdir/usr/lib/$name
+install -d "$lib"
+$TARGET-gcc $CFLAGS -std=gnu23 -Wall -Wextra -Wno-unused-parameter -Werror \
+    -o "$lib/ams-flatpak" "$filesdir/ams-flatpak.c" $(pkg-config --cflags --libs flatpak gio-unix-2.0)
+# Ключ, которым подписан Flathub, лежит внутри этого файла. Сам файл с https://dl.flathub.org/repo/flathub.flatpakrepo.
+echo "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a  $filesdir/flathub.flatpakrepo" | sha256sum -c
+install -Dm644 -t "$pkgdir/usr/share/$name" "$filesdir/flathub.flatpakrepo"
+
+install -Dm755 -t "$pkgdir/usr/bin" "$filesdir/xdg-open"
+printf '#!/usr/bin/bash\nexec /usr/lib/ams-flatpak/ams-flatpak open "$@"\n' > "$pkgdir/usr/bin/ams-browser"
+chmod 755 "$pkgdir/usr/bin/ams-browser"
+install -Dm644 -t "$pkgdir/usr/share/applications" "$filesdir"/{ams-browser.desktop,mimeapps.list}
+
+# Ссылки, а не preset: на установленной системе он уже не запускается.
+units=$pkgdir/usr/lib/systemd/user
+install -Dm644 -t "$units" "$filesdir"/ams-{flathub,browser}.service
+install -d "$units"/{default.target.wants,niri.service.wants}
+ln -s -t "$units/default.target.wants" ../ams-flathub.service
+ln -s -t "$units/niri.service.wants" ../ams-browser.service
+'''

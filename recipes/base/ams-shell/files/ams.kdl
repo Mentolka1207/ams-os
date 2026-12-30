@@ -9,9 +9,9 @@ layer-rule {
     place-within-backdrop true
 }
 
-// Калькулятор не встаёт в ряд с окнами, а лежит поверх них.
+// Калькулятор и вопросы программ из песочницы не встают в ряд с окнами, а лежат поверх них.
 window-rule {
-    match app-id="^ams-calculator$"
+    match app-id="^ams-(calculator|portal)$"
     open-floating true
 }
 
@@ -47,6 +47,7 @@ include optional=true "~/.config/ams/colors/niri.kdl"
 
 binds {
     Mod+E hotkey-overlay-title="Файлы" { spawn "ams-files"; }
+    Mod+B hotkey-overlay-title="Браузер" { spawn "ams-browser"; }
     Mod+Alt+L hotkey-overlay-title="Заблокировать экран" { spawn "systemctl" "--user" "--no-block" "start" "ams-lock.service"; }
     XF86MonBrightnessUp allow-when-locked=true hotkey-overlay-title=null { spawn "/usr/lib/ams-shell/ams-backlight" "+5"; }
     XF86MonBrightnessDown allow-when-locked=true hotkey-overlay-title=null { spawn "/usr/lib/ams-shell/ams-backlight" "-5"; }
