@@ -2172,7 +2172,8 @@ ask keys shift+tab
 ask keys ret
 wait_for gone org.ams.Hello && ok "удаление из окна" || bad "удаление: $(logs)"
 sleep 1
-flat flatpak list --runtime | grep -q org.ams.Platform && bad "среда осталась" || ok "ненужная среда удалена вместе с программой"
+lonely() { ! flat flatpak list --runtime | grep -q org.ams.Platform; }
+wait_for lonely && ok "ненужная среда удалена вместе с программой" || bad "среда осталась: $(flat flatpak list; logs)"
 [ -d $home/.var/app/org.ams.Hello ] && ok "настройки программы остались" || bad "настройки пропали"
 as_tester niri msg action close-window
 wait_for closed ams-store
@@ -2181,11 +2182,11 @@ wait_for closed ams-store
 for name in "install runtime" "install --help" "install app/../x86_64/stable" "remove app/a/x86_64" "нет"; do helper $name | grep -q "Непонятная просьба" || bad "$name: $(helper $name)"; done
 /usr/lib/ams-flatpak/ams-flatpak install app/org.ams.Hello/x86_64/stable | grep -q "а не root" && ok "root программу не поставит" || bad "root"
 helper info app/org.ams.Hello/x86_64/stable > /tmp/info
-grep -q "^size.[1-9]" /tmp/info && grep -qP "^perm\tContext\tfilesystems\thome:ro;" /tmp/info && gone org.ams.Hello && ok "размер и разрешения видны до установки" || bad "info: $(cat /tmp/info)"
+grep -q "^size.[1-9]" /tmp/info && grep -q "^perm.Context.filesystems.home:ro;" /tmp/info && gone org.ams.Hello && ok "размер и разрешения видны до установки" || bad "info: $(cat /tmp/info)"
 helper install app/org.ams.Hello/x86_64/stable > /tmp/progress; grep -q "^progress" /tmp/progress && has org.ams.Hello || bad "install: $(cat /tmp/progress)"
 helper remove app/org.ams.Hello/x86_64/stable data | grep -qx ok && [ ! -e $home/.var/app/org.ams.Hello ] && ok "удаление вместе с данными" || bad "данные остались"
 mv $made/repo $made/away
-helper install app/org.ams.Other/x86_64/stable > /tmp/answer; grep -q "^error" /tmp/answer && ok "без хранилища понятная ошибка: $(cat /tmp/answer)" || bad "без хранилища: $(cat /tmp/answer)"
+helper install app/org.ams.Other/x86_64/stable > /tmp/answer; grep -q "^error Flathub недоступен" /tmp/answer && ok "без хранилища понятная ошибка: $(cat /tmp/answer)" || bad "без хранилища: $(cat /tmp/answer)"
 mv $made/away $made/repo
 
 # Браузер по умолчанию. Пока его нет, ссылки ведут на его страницу в магазине.
@@ -2237,6 +2238,8 @@ as_tester niri msg output "$output" custom-mode 1280x800@60; as_tester niri msg 
 sleep 12
 ask shot flathub-offline
 as_tester systemctl --user is-active --quiet ams-browser && [ ! -e /home/tester/.local/state/ams/browser ] && ok "без сети браузер ждёт" || bad "без сети: $(as_tester systemctl --user status ams-browser)"
+as_tester /usr/lib/ams-flatpak/ams-flatpak info app/com.brave.Browser/x86_64/stable | grep "^error" | tee /tmp/answer
+grep -q "Нет связи с Flathub" /tmp/answer && ok "магазин без сети говорит, в чём дело" || bad "ошибка без сети: $(cat /tmp/answer)"
 networkctl up $card
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть не вернулась"
 user_env() { as_tester systemctl --user show-environment; }

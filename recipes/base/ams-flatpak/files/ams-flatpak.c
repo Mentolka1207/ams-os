@@ -94,6 +94,8 @@ static char *explain(const GError *error) {
         return g_strdup("Программа не установлена");
     if (g_error_matches(error, FLATPAK_ERROR, FLATPAK_ERROR_REMOTE_NOT_FOUND) || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
         return g_strdup("Flathub не подключён или такой программы там больше нет");
+    if (g_error_matches(error, FLATPAK_ERROR, FLATPAK_ERROR_REF_NOT_FOUND))
+        return g_strdup("Flathub недоступен или такой программы там больше нет");
     if (g_error_matches(error, FLATPAK_ERROR, FLATPAK_ERROR_UNTRUSTED))
         return g_strdup("Подпись Flathub не сошлась, ничего не изменено");
     char *text = g_strdup(error->message);
@@ -339,28 +341,7 @@ static gboolean run_quietly(const char *const *command, GError **error) {
            && g_spawn_check_wait_status(status, error);
 }
 
-static gboolean remove_app(FlatpakInstallation *installation, const char *ref, gboolean data, GError **error) {
-    Work work = {.subject = ref};
-    if (!take_lock(error))
-        return FALSE;
-    tell_state(ref, 0);
-    g_autoptr(FlatpakTransaction) transaction = begin(installation, &work, error);
-    if (!transaction)
-        return FALSE;
-    flatpak_transaction_set_include_unused_uninstall_ops(transaction, TRUE);
-    gboolean fine = flatpak_transaction_add_uninstall(transaction, ref, error) && run(transaction, &work, error);
-    clear(&work);
-    if (!fine || !data)
-        return fine;
-    // Имя уже проверено flatpak_ref_parse: косой черты и «..» в нём быть не может.
-    g_autoptr(FlatpakRef) parsed = flatpak_ref_parse(ref, NULL);
-    const char *id = flatpak_ref_get_name(parsed);
-    run_quietly((const char *const[]){"flatpak", "permission-reset", id, NULL}, NULL);
-    g_autofree char *folder = g_build_filename(g_get_home_dir(), ".var", "app", id, NULL);
-    return run_quietly((const char *const[]){"rm", "-rf", "--one-file-system", "--", folder, NULL}, error);
-}
-
-// Среды, скачанные для программы, установка которой не закончилась.
+// Среды, которые больше никому не нужны. Поставленные человеком отдельно flatpak закрепляет и сюда не отдаёт.
 static void remove_unused(FlatpakInstallation *installation) {
     g_autoptr(GPtrArray) refs = flatpak_installation_list_unused_refs(installation, NULL, NULL, NULL);
     if (!refs || !refs->len)
@@ -374,6 +355,28 @@ static void remove_unused(FlatpakInstallation *installation) {
     if (transaction)
         run(transaction, &work, NULL);
     clear(&work);
+}
+
+static gboolean remove_app(FlatpakInstallation *installation, const char *ref, gboolean data, GError **error) {
+    Work work = {.subject = ref};
+    if (!take_lock(error))
+        return FALSE;
+    tell_state(ref, 0);
+    g_autoptr(FlatpakTransaction) transaction = begin(installation, &work, error);
+    if (!transaction)
+        return FALSE;
+    gboolean fine = flatpak_transaction_add_uninstall(transaction, ref, error) && run(transaction, &work, error);
+    clear(&work);
+    if (fine)
+        remove_unused(installation);
+    if (!fine || !data)
+        return fine;
+    // Имя уже проверено flatpak_ref_parse: косой черты и «..» в нём быть не может.
+    g_autoptr(FlatpakRef) parsed = flatpak_ref_parse(ref, NULL);
+    const char *id = flatpak_ref_get_name(parsed);
+    run_quietly((const char *const[]){"flatpak", "permission-reset", id, NULL}, NULL);
+    g_autofree char *folder = g_build_filename(g_get_home_dir(), ".var", "app", id, NULL);
+    return run_quietly((const char *const[]){"rm", "-rf", "--one-file-system", "--", folder, NULL}, error);
 }
 
 static void print_metadata(GKeyFile *metadata) {
