@@ -73,11 +73,7 @@ fi
 gh release upload apps "$out"/packages/* --clobber
 
 step "Проверка опубликованного"
-for file in apps.db catalog.tar.zst catalog.tar.zst.sig; do
-    for _ in {1..10}; do
-        curl -fsSL -o "$out/check" "$address/$file" && cmp -s "$out/check" "$out/packages/$file" && break
-        sleep 5
-    done
-    cmp "$out/check" "$out/packages/$file" || fail "$address отдаёт не тот $file"
+for file in apps.db apps.db.sig catalog.tar.zst catalog.tar.zst.sig; do
+    arrived "$address/$file" "$out/packages/$file" || fail "$address так и отдаёт прежний $file, запусти ещё раз позже"
 done
 echo "Магазин обновлён: https://github.com/$github/releases/tag/apps"

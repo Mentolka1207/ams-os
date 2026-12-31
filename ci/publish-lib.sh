@@ -11,6 +11,17 @@ export GPG_TTY
 fail() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
 state() { gh release view "$1" --json isDraft --jq .isDraft 2> /dev/null || echo none; }
+# arrived <адрес> <файл>: ждёт до 15 минут, пока по адресу не появится этот файл. Кэш GitHub иногда отдаёт прежний.
+arrived() {
+    local sum i
+    sum=$(sha256sum < "$2")
+    for i in {1..90}; do
+        [ "$(curl -fsSL "$1" 2> /dev/null | sha256sum)" != "$sum" ] || return 0
+        [ "$i" != 1 ] || echo "GitHub ещё отдаёт прежний ${1##*/}, жду."
+        sleep 10
+    done
+    return 1
+}
 # Файлы пакетов из базы pacman и их хеши.
 index() { bsdtar -xOf "$1" '*/desc' | awk '/^%FILENAME%$/ { getline file } /^%SHA256SUM%$/ { getline; print file, $0 }' | sort; }
 

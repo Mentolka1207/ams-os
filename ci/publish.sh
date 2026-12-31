@@ -63,9 +63,5 @@ gh release upload "$tag" "$out"/packages/* --clobber
 gh release edit "$tag" --draft=false --latest
 
 step "Проверка опубликованного"
-for _ in {1..10}; do
-    curl -fsSL -o "$out/check.db" "$server/ams.db" && cmp -s "$out/check.db" "$out/packages/ams.db" && break
-    sleep 5
-done
-cmp "$out/check.db" "$out/packages/ams.db" || fail "$server отдаёт не ту базу"
+arrived "$server/ams.db" "$out/packages/ams.db" || fail "$server так и отдаёт прежнюю базу, запусти ещё раз позже"
 echo "Выпуск $tag опубликован: https://github.com/$github/releases/tag/$tag"
