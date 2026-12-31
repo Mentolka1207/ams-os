@@ -1,6 +1,6 @@
 [package]
 name = "libinput"
-version = "1.31.1"
+version = "1.31.3"
 release = 1
 description = "Мыши, тачпады и клавиатуры для Wayland"
 url = "https://wayland.freedesktop.org/libinput/doc/latest/"
@@ -9,12 +9,12 @@ depends = ["glibc", "libevdev", "mtdev", "systemd"]
 makedepends = ["cross-gcc"]
 
 [[source]]
-url = "https://archive.ubuntu.com/ubuntu/pool/main/libi/libinput/libinput_1.31.1.orig.tar.gz"
-sha256 = "72c7d62a117f89a0e611d76b0a28ba8bf08fc24083d2678060aee8de88c87953"
+url = "https://gitlab.freedesktop.org/libinput/libinput/-/archive/1.31.3/libinput-1.31.3.tar.gz"
+sha256 = "01414457befc3d1c68a328ebe01eacec8e7077a4ff08e181f5659daf9f50930e"
 
 [build]
 script = '''
-cd "$name-$version"-*
+cd "$name-$version"
 meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
     --sysconfdir=/etc --buildtype=release --wrap-mode=nodownload \
     -D libwacom=false -D debug-gui=false -D tests=false -D documentation=false -D lua-plugins=disabled

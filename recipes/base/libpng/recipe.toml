@@ -1,7 +1,7 @@
 [package]
 name = "libpng"
-version = "1.6.57"
-release = 2
+version = "1.6.59"
+release = 1
 description = "Картинки PNG"
 url = "https://www.libpng.org/pub/png/libpng.html"
 license = ["libpng-2.0"]
@@ -9,8 +9,8 @@ depends = ["glibc", "zlib"]
 makedepends = ["cross-gcc"]
 
 [[source]]
-url = "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng1.6_1.6.57.orig.tar.gz"
-sha256 = "4cbb7b0746edc1683c9581b373365e955133b7f1243f171b7d1535b4415dfedb"
+url = "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz"
+sha256 = "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389"
 
 [build]
 script = '''
