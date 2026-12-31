@@ -15,7 +15,7 @@ tag=v$version
 iso=ams-$version.iso
 store=$(sed -n 's/^Server = //p' recipes/base/ams-store/files/store.conf)
 keyring=$PWD/recipes/base/ams-keyring/files/ams.gpg
-mkdir -p "$copy"
+mkdir -p "$copy" out/iso
 
 step "AMS $version: подготовка"
 check_published_code

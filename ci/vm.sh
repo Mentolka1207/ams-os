@@ -1615,6 +1615,13 @@ wait_for shell '"update":"failed ' && [ "$(pacman -Q less)" = "less 0-1" ] && ok
 sleep 1
 shell '"updateError":""' || bad "панель: $(shell_state)"
 ask shot update-failed
+# Удачное обновление проверяет ci/iso-test.sh, здесь только то, что при нём видно.
+for line in "running Загружаю пакеты" "done $(sed -n 's/^VERSION_ID=//p' /etc/os-release)"; do
+    echo "$line" > /run/ams-update.state
+    wait_for shell "\"update\":\"$line\"" || bad "панель: $(shell_state)"
+    sleep 1
+    ask shot "update-${line%% *}"
+done
 ask keys esc
 pacman -S --noconfirm --noprogressbar less > /dev/null
 rm -f /run/ams-update.state
@@ -1750,6 +1757,11 @@ gpg --homedir $keys --export store@test > /srv/store.gpg
 pacman-key --add /srv/store.gpg > /dev/null 2>&1 && pacman-key --lsign-key store@test > /dev/null 2>&1 || bad "ключ для проверки"
 export GNUPGHOME=$keys
 fine refresh && ok "каталог со своей подписью принят" || bad "свой каталог: $(cat /tmp/answer) $(store_log)"
+gpg --list-keys --with-colons store@test | awk -F: '/^fpr/ { print $10; exit }' > /usr/share/pacman/keyrings/ams-revoked
+says refresh "отозванным ключом" && ok "каталог с отозванным ключом не принят" || bad "отозванный ключ: $(cat /tmp/answer) $(store_log)"
+echo 0000000000000000000000000000000000000000 > /usr/share/pacman/keyrings/ams-revoked
+fine refresh && ok "чужой отзыв каталогу не мешает" || bad "после отзыва: $(cat /tmp/answer) $(store_log)"
+rm /usr/share/pacman/keyrings/ams-revoked
 fine install ams-hello && installed ams-hello-lib && ok "программа ставится вместе с библиотекой" || bad "ams-hello: $(cat /tmp/answer) $(store_log)"
 says "install ams-future" "Нужна AMS 99.1 или новее" && ok "сначала просит обновить систему" || bad "ams-future: $(cat /tmp/answer)"
 says "install ams-liar" "Программе нужна более новая AMS" && removed ams-liar && ok "то же, если каталог ошибся" || bad "ams-liar: $(cat /tmp/answer) $(store_log)"

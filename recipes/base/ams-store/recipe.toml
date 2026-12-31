@@ -5,7 +5,7 @@ release = 1
 description = "Служба магазина AMS: ставит, обновляет и удаляет программы"
 url = "https://github.com/Mentolka1207/ams-os"
 license = ["MIT"]
-depends = ["glibc", "ams-keyring", "ams-release", "bash", "coreutils", "curl", "gawk", "grep", "libarchive", "pacman", "sed", "systemd", "util-linux", "zstd"]
+depends = ["glibc", "ams-keyring", "ams-release", "bash", "coreutils", "curl", "gawk", "gnupg", "grep", "libarchive", "pacman", "sed", "systemd", "util-linux", "zstd"]
 makedepends = ["cross-gcc"]
 backup = ["etc/ams/store.conf"]
 

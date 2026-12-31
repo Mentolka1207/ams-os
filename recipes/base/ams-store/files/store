@@ -15,6 +15,7 @@ trap '' PIPE
 state=/var/lib/ams-store
 catalog=$state/catalog
 cache=/var/cache/ams-store
+revoked=/usr/share/pacman/keyrings/ams-revoked
 work=
 trap '[ -z "$work" ] || rm -rf "$work"' EXIT
 
@@ -38,13 +39,19 @@ download() {
 }
 
 refresh() {
-    local old=0 new
+    local old=0 new signer
     exec 8> /run/ams-store.lock
     flock --wait 120 8 || die "Каталог уже загружается"
     download catalog.tar.zst
     download catalog.tar.zst.sig
     pacman-key --verify "$work/catalog.tar.zst.sig" "$work/catalog.tar.zst" >&2 ||
         die "Подпись каталога не совпала, он не принят. Попробуй позже"
+    # Отозванный ключ pacman-key только отключает, и её проверка такую подпись принимает. Пакеты проверяет сам pacman.
+    if [ -s "$revoked" ]; then
+        signer=$(gpg --homedir /etc/pacman.d/gnupg --batch --status-fd 1 --verify "$work/catalog.tar.zst.sig" "$work/catalog.tar.zst" 2> /dev/null |
+            awk '$2 == "VALIDSIG" { print $NF }')
+        [ -n "$signer" ] && ! grep -qixF "$signer" "$revoked" || die "Каталог подписан отозванным ключом, он не принят"
+    fi
     mkdir "$work/catalog"
     bsdtar --no-same-owner --no-same-permissions -xf "$work/catalog.tar.zst" -C "$work/catalog" >&2 || die "Каталог повреждён"
     # Старый каталог тоже подписан верно, но подсунуть его вместо нового нельзя.
