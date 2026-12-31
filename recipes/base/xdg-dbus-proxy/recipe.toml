@@ -1,7 +1,7 @@
 [package]
 name = "xdg-dbus-proxy"
 version = "0.1.9"
-release = 1
+release = 2
 description = "Фильтр D-Bus для программ в песочнице"
 url = "https://github.com/flatpak/xdg-dbus-proxy"
 license = ["LGPL-2.1-or-later"]

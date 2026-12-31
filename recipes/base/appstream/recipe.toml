@@ -1,7 +1,7 @@
 [package]
 name = "appstream"
 version = "1.2.4"
-release = 1
+release = 2
 description = "Описания программ в каталогах вроде Flathub"
 url = "https://www.freedesktop.org/wiki/Distributions/AppStream/"
 license = ["LGPL-2.1-or-later"]

@@ -1,7 +1,7 @@
 [package]
 name = "ams-calendar"
 version = "1"
-release = 1
+release = 2
 description = "Календарь AMS: события и напоминания"
 license = ["MIT"]
 depends = ["ams-release>=0.15", "glibc", "bash", "dejavu-fonts", "fontconfig", "harfbuzz", "libglvnd", "libxkbcommon", "skiasharp", "tzdata", "wayland"]

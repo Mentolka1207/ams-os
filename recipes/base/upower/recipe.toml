@@ -1,7 +1,7 @@
 [package]
 name = "upower"
 version = "1.91.5"
-release = 1
+release = 2
 description = "Заряд батареи: служба UPower и команда upower"
 url = "https://upower.freedesktop.org/"
 license = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]

@@ -1,7 +1,7 @@
 [package]
 name = "libxmlb"
 version = "0.3.30"
-release = 1
+release = 2
 description = "Быстрый поиск по XML, нужен AppStream"
 url = "https://github.com/hughsie/libxmlb"
 license = ["LGPL-2.1-or-later"]

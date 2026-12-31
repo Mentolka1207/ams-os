@@ -1,7 +1,7 @@
 [package]
 name = "flatpak"
 version = "1.18.6"
-release = 1
+release = 2
 description = "Программы в песочнице, в том числе с Flathub"
 url = "https://flatpak.org/"
 license = ["LGPL-2.1-or-later"]

@@ -1,7 +1,7 @@
 [package]
 name = "json-glib"
 version = "1.10.8"
-release = 1
+release = 2
 description = "JSON для программ на GLib"
 url = "https://gitlab.gnome.org/GNOME/json-glib"
 license = ["LGPL-2.1-or-later"]

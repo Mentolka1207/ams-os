@@ -1,7 +1,7 @@
 [package]
 name = "ams-portal"
 version = "1"
-release = 1
+release = 2
 description = "Выбор файлов, тема и уведомления AMS для программ в песочнице"
 url = "https://github.com/Mentolka1207/ams-os"
 license = ["MIT"]

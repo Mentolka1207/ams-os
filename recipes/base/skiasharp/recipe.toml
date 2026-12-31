@@ -1,7 +1,7 @@
 [package]
 name = "skiasharp"
 version = "3.119.4"
-release = 1
+release = 2
 description = "Skia: рисование окон программ на Avalonia"
 url = "https://github.com/mono/SkiaSharp"
 license = ["BSD-3-Clause"]

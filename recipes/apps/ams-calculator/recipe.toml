@@ -1,7 +1,7 @@
 [package]
 name = "ams-calculator"
 version = "1"
-release = 1
+release = 2
 description = "Калькулятор AMS"
 license = ["MIT"]
 depends = ["ams-release>=0.15", "glibc", "bash", "dejavu-fonts", "fontconfig", "harfbuzz", "libglvnd", "libxkbcommon", "skiasharp", "tzdata", "wayland"]

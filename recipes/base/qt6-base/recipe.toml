@@ -1,7 +1,7 @@
 [package]
 name = "qt6-base"
 version = "6.12.1"
-release = 2
+release = 3
 description = "Qt: основа, окна и шрифты для Wayland"
 url = "https://www.qt.io/"
 license = ["LGPL-3.0-only"]
