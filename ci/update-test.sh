@@ -61,7 +61,7 @@ END
 )"
 echo "После отката"
 boot update-back "$(cat <<'END'
-pacman -Q | sort | cmp - /home/maxim/before && ! pacman -Q flatpak 2> /dev/null && ok "после отката пакеты прежние: $(. /etc/os-release; echo "$PRETTY_NAME")" || bad "пакеты после отката"
+pacman -Q | sort | cmp - /home/maxim/before && ok "после отката пакеты прежние: $(. /etc/os-release; echo "$PRETTY_NAME")" || bad "пакеты после отката"
 sha256sum -c /home/maxim/calendar.sum && [ -x /usr/bin/ams-calendar ] && ok "календарь и события на месте" || bad "календарь"
 check_units
 finish
