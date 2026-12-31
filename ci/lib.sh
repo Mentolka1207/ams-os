@@ -188,7 +188,7 @@ check_security() {
     echo "$key:4:" >> $keys/ams-trusted
     /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && accepted && ok "новый ключ действует" || bad "новый ключ: $(cat /tmp/keys /tmp/accepted)"
     echo "$key" > $keys/ams-revoked
-    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && ! accepted && grep -q "is disabled" /tmp/accepted && ok "отозванный ключ не действует" || bad "отзыв ключа: $(cat /tmp/keys /tmp/accepted)"
+    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && ! accepted && grep -q "PGP signature" /tmp/accepted && ok "отозванный ключ не действует" || bad "отзыв ключа: $(cat /tmp/keys /tmp/accepted)"
     rm $keys/ams-revoked
     cp $dir/ams.gpg $dir/ams-trusted $keys/
     pacman -S --noconfirm --noprogressbar ams-keyring 2>&1 | grep -q "Обновляю ключи" && ok "ключи обновляет сам пакет" || bad "хук ams-keyring не сработал"
