@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# Вызывает хук pacman: новые и отозванные ключи из ams-keyring попадают в хранилище этой машины.
+set -eu
+# Хранилища ещё нет при установке и в образе, его создаст ams-keyring.service.
+[ -e /etc/pacman.d/gnupg/.ams-ready ] || exit 0
+pacman-key --populate ams

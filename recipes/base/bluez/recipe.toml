@@ -1,7 +1,7 @@
 [package]
 name = "bluez"
 version = "5.88"
-release = 1
+release = 2
 description = "Bluetooth: служба и команда bluetoothctl"
 url = "http://www.bluez.org/"
 license = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
@@ -15,6 +15,8 @@ sha256 = "6952c39eb5f8b0ee712cc50ab3bcff03be17c410dd97ca640f4849d9a1653ba3"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc --localstatedir=/var \
     --libexecdir=/usr/lib --disable-manpages --disable-cups --disable-obex --enable-library \

@@ -1,6 +1,6 @@
 [package]
 name = "expat"
-version = "2.8.3"
+version = "2.11.0"
 release = 1
 description = "Разбор XML"
 url = "https://libexpat.github.io/"
@@ -9,11 +9,13 @@ depends = ["glibc"]
 makedepends = ["cross-gcc"]
 
 [[source]]
-url = "https://github.com/libexpat/libexpat/releases/download/R_2_8_3/expat-2.8.3.tar.xz"
-sha256 = "f6256df90c906773d344da084402b7d3e4f22ed41b1a59c989098a83d3ea0c85"
+url = "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz"
+sha256 = "61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static \
     --without-docbook --without-tests --without-examples

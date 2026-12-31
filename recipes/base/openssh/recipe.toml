@@ -1,6 +1,6 @@
 [package]
 name = "openssh"
-version = "10.6p2"
+version = "10.7p2"
 release = 1
 description = "Клиент SSH: ssh, scp, sftp и ключи"
 url = "https://www.openssh.com/portable.html"
@@ -11,12 +11,12 @@ backup = ["etc/ssh/ssh_config"]
 
 [[source]]
 git = "https://github.com/openssh/openssh-portable"
-tag = "V_10_6_P2"
-commit = "d449e662b6b8b8cb20e852d8084c269af1c5e8f1"
+tag = "V_10_7_P2"
+commit = "5e40d7ea67ed844661e51539d169c20f6c8cfc07"
 
 [build]
 script = '''
-cd openssh-portable-V_10_6_P2
+cd openssh-portable-V_10_7_P2
 autoreconf
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc/ssh --libexecdir=/usr/lib/ssh \
     --sbindir=/usr/bin --with-privsep-path=/var/empty --without-pam --disable-strip --without-zlib-version-check

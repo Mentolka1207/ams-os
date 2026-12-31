@@ -1,7 +1,7 @@
 [package]
 name = "gnupg"
 version = "2.5.24"
-release = 1
+release = 2
 description = "Подписи и ключи OpenPGP"
 url = "https://www.gnupg.org/"
 license = ["GPL-3.0-or-later"]
@@ -14,6 +14,8 @@ sha256 = "bf149d01a2b9fcc0e4589b8ae8697d3d5c557ea48ed95a3fa55dd3b1187e6039"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 export GPGRT_CONFIG=/sysroot/usr/bin/gpgrt-config
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --sbindir=/usr/bin --sysconfdir=/etc \

@@ -1,0 +1,10 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/pacman/keyrings/ams*
+
+[Action]
+Description = Обновляю ключи, которым верит pacman...
+When = PostTransaction
+Exec = /usr/lib/ams/keyring-update

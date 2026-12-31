@@ -1,7 +1,7 @@
 [package]
 name = "pacman"
 version = "7.1.0"
-release = 2
+release = 3
 description = "Установка и обновление пакетов"
 url = "https://pacman.archlinux.page/"
 license = ["GPL-2.0-or-later"]
@@ -15,6 +15,8 @@ sha256 = "530e50d7edbb2a22581c6d6707d2113240276c1bec4ee39a99488e1243c32171"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --libdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload \

@@ -523,9 +523,10 @@ fn signing_key(env: &Env) -> Result<String> {
     parse_trusted(&text).with_context(|| format!("неверный отпечаток в {}", path.display()))
 }
 
-/// Формат pacman-key: `ОТПЕЧАТОК:4:`.
+/// Формат pacman-key: `ОТПЕЧАТОК:4:`. Подписывает первый ключ, остальным система тоже верит: так ключ меняют.
 fn parse_trusted(text: &str) -> Result<String> {
-    let key = text.trim().trim_end_matches(":4:");
+    let first = text.lines().next().unwrap_or_default();
+    let key = first.trim().trim_end_matches(":4:");
     ensure!(
         key.len() == 40 && key.bytes().all(|b| b.is_ascii_hexdigit()),
         "нужны 40 шестнадцатеричных цифр"
@@ -644,6 +645,8 @@ mod tests {
     fn trusted_key_must_be_a_full_fingerprint() {
         let key = "0123456789ABCDEF0123456789ABCDEF01234567";
         assert_eq!(parse_trusted(&format!("{key}:4:\n")).unwrap(), key);
+        let two = format!("{key}:4:\n{}:4:\n", key.replace('0', "F"));
+        assert_eq!(parse_trusted(&two).unwrap(), key);
         assert!(parse_trusted("").is_err());
         assert!(parse_trusted("89ABCDEF01234567:4:").is_err());
         assert!(parse_trusted(&format!("{key}:3:")).is_err());

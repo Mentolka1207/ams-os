@@ -20,5 +20,5 @@ fi
 "$forge" repo
 rm -f "$repo"/catalog.tar.zst{,.sig}
 python3 -I ci/catalog.py "$repo" "$repo/catalog.tar.zst"
-key=$(cut -d: -f1 recipes/base/ams-keyring/files/ams-trusted)
+key=$(head -n 1 recipes/base/ams-keyring/files/ams-trusted | cut -d: -f1)
 gpg --quiet --local-user "$key" --detach-sign --output "$repo/catalog.tar.zst.sig" "$repo/catalog.tar.zst"

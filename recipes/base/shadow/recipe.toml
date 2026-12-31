@@ -1,7 +1,7 @@
 [package]
 name = "shadow"
 version = "4.20.2"
-release = 2
+release = 3
 description = "Пользователи, пароли и вход в систему"
 url = "https://github.com/shadow-maint/shadow"
 license = ["BSD-3-Clause"]
@@ -23,7 +23,9 @@ cd "$name-$version"
 sed -i 's/groups$(EXEEXT) //' src/Makefile.in
 sed -i -e 's:#ENCRYPT_METHOD DES:ENCRYPT_METHOD YESCRYPT:' \
     -e 's:/var/spool/mail:/var/mail:' \
+    -e 's:^#HOME_MODE.*:HOME_MODE 0700:' \
     -e '/PATH=/{s@/sbin:@@;s@/bin:@@;s@/usr/sbin:@@}' etc/login.defs
+grep -qx "HOME_MODE 0700" etc/login.defs
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc \
     --bindir=/usr/bin --sbindir=/usr/bin --disable-static --disable-nls --disable-man \
     --with-bcrypt --with-yescrypt --without-libbsd --with-libpam --without-selinux \

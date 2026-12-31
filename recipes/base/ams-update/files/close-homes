@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# Вызывает хук pacman, работает один раз. Новым пользователям права 0700 сразу ставит useradd.
+# Меняет только прежнее значение 0755: другое человек выбрал сам.
+set -eu
+done=/var/lib/ams/homes-closed
+[ ! -e "$done" ] || exit 0
+common=$(cat /etc/ams/shell.json 2> /dev/null) || common=
+while IFS=: read -r user _ uid _ _ home _; do
+    [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
+    case $home in /home/?*) ;; *) continue ;; esac
+    [ -d "$home" ] && [ ! -L "$home" ] && [ "$(stat -c '%u %a' "$home")" = "$uid 755" ] || continue
+    if [[ $common = *"$home/"* ]]; then
+        echo "$home остаётся открытой: из неё берутся обои экрана входа. Перенеси их в /var/lib/ams, поправь /etc/ams/shell.json и выполни chmod 700 $home"
+        continue
+    fi
+    chmod 700 "$home"
+    echo "$home: теперь её видит только $user"
+done < /etc/passwd
+mkdir -p /var/lib/ams
+touch "$done"

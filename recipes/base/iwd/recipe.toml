@@ -1,7 +1,7 @@
 [package]
 name = "iwd"
 version = "3.12"
-release = 1
+release = 2
 description = "Подключение к Wi-Fi: служба iwd и программа iwctl"
 url = "https://git.kernel.org/pub/scm/network/wireless/iwd.git"
 license = ["LGPL-2.1-or-later"]
@@ -14,6 +14,8 @@ sha256 = "d89a5e45c7180170e19be828f9e944a768c593758094fc57a358d0e7c4cb1a49"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --sysconfdir=/etc \
     --localstatedir=/var --libexecdir=/usr/lib/iwd --disable-manual-pages \

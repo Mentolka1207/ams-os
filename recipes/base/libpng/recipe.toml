@@ -1,7 +1,7 @@
 [package]
 name = "libpng"
 version = "1.6.57"
-release = 1
+release = 2
 description = "Картинки PNG"
 url = "https://www.libpng.org/pub/png/libpng.html"
 license = ["libpng-2.0"]
@@ -14,6 +14,8 @@ sha256 = "4cbb7b0746edc1683c9581b373365e955133b7f1243f171b7d1535b4415dfedb"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static --with-sysroot=/sysroot
 make -j$JOBS

@@ -1,7 +1,7 @@
 [package]
 name = "libjpeg-turbo"
 version = "3.2.2"
-release = 1
+release = 2
 description = "Чтение и запись JPEG"
 url = "https://libjpeg-turbo.org/"
 license = ["IJG AND BSD-3-Clause"]
@@ -14,6 +14,8 @@ sha256 = "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 # Без WITH_SIMD: ускорению нужен nasm, которого нет среди инструментов сборки.
 cmake -S "$name-$version" -B build -G Ninja -D CMAKE_TOOLCHAIN_FILE=/tools/lib/cmake/ams.cmake \
     -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr -D CMAKE_INSTALL_LIBDIR=lib -D CMAKE_SKIP_INSTALL_RPATH=ON \

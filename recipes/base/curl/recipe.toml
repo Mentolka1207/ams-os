@@ -1,7 +1,7 @@
 [package]
 name = "curl"
 version = "8.24.0"
-release = 1
+release = 2
 description = "Загрузка по HTTP и HTTPS"
 url = "https://curl.se/"
 license = ["curl"]
@@ -14,6 +14,8 @@ sha256 = "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 # Только HTTP и HTTPS: остальные протоколы системе не нужны.
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static \

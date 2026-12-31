@@ -1,7 +1,7 @@
 [package]
 name = "libarchive"
 version = "3.8.12"
-release = 1
+release = 2
 description = "Чтение и запись архивов, bsdtar"
 url = "https://libarchive.org/"
 license = ["BSD-2-Clause"]
@@ -14,6 +14,8 @@ sha256 = "eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 ./configure --prefix=/usr --host=$TARGET --build=$HOST --disable-static \
     --without-xml2 --with-expat --with-openssl --with-zstd --with-zlib \

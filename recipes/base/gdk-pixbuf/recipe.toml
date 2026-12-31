@@ -1,7 +1,7 @@
 [package]
 name = "gdk-pixbuf"
 version = "2.44.8"
-release = 1
+release = 2
 description = "Чтение картинок для Flatpak и порталов"
 url = "https://gitlab.gnome.org/GNOME/gdk-pixbuf"
 license = ["LGPL-2.1-or-later"]
@@ -19,6 +19,8 @@ sha256 = "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac"
 
 [build]
 script = '''
+# Разбирает чужие данные, поэтому с проверкой границ и неизменяемыми таблицами адресов.
+export CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3" CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3" LDFLAGS="-Wl,-z,relro,-z,now"
 cd "$name-$version"
 # Программы на Python из пакета glib2. glib-compile-resources собран для AMS, поэтому запускаем его с библиотеками AMS, а не хоста.
 cat > "$srcdir/tools.ini" <<END

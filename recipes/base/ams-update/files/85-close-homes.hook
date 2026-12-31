@@ -1,0 +1,11 @@
+# До 0.16 включительно домашнюю папку мог читать любой пользователь.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/ams/close-homes
+
+[Action]
+Description = Закрываю домашние папки от других пользователей...
+When = PostTransaction
+Exec = /usr/lib/ams/close-homes
