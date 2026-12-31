@@ -160,7 +160,9 @@ check_security() {
     [ "$(stat -c %a /home/$user)" = 700 ] && ok "домашняя папка закрыта от других" || bad "права /home/$user: $(stat -c %a /home/$user)"
     # Процесс того же пользователя, но не свой потомок: его память читал бы любой вирус в сеансе.
     su $user -c 'sleep 100 > /dev/null 2>&1 & echo $! > /tmp/victim' < /dev/null
-    su $user -c 'cat /proc/$(cat /tmp/victim)/environ' > /dev/null 2>&1 && bad "программа читает чужой процесс" || ok "чужой процесс того же пользователя закрыт"
+    # Память своего потомка открыть можно, иначе проверка ничего не доказывала бы.
+    su $user -c 'sleep 3 & : < /proc/$!/mem' > /dev/null 2>&1 || bad "память своего потомка закрыта"
+    su $user -c ': < /proc/$(cat /tmp/victim)/mem' > /dev/null 2>&1 && bad "программа читает память чужого процесса" || ok "память чужого процесса того же пользователя закрыта"
     kill "$(cat /tmp/victim)"
     [ "$(cat /proc/sys/kernel/dmesg_restrict)" = 1 ] && [ "$(cat /proc/sys/dev/tty/legacy_tiocsti)" = 0 ] && ok "журнал ядра и чужой терминал закрыты" || bad "dmesg_restrict или legacy_tiocsti"
     # Сеть слушают только свои адреса и DHCP.
@@ -176,15 +178,17 @@ check_security() {
     mkdir -m 700 $dir
     gpg --homedir $dir --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'AMS next' ed25519 sign never
     key=$(gpg --homedir $dir --list-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
-    echo данные > $dir/file
-    gpg --homedir $dir --batch --quiet --pinentry-mode loopback --passphrase '' --detach-sign $dir/file
-    pacman-key --verify $dir/file.sig $dir/file > /dev/null 2>&1 && bad "незнакомый ключ принят" || ok "незнакомый ключ отвергнут"
+    # Спрашиваем сам pacman: отозванный ключ отключён, pacman-key --verify этого не замечает.
+    curl -sSf --output-dir $dir -O "$(pacman -Sp less)"
+    gpg --homedir $dir --batch --quiet --pinentry-mode loopback --passphrase '' --detach-sign $dir/less-*.zst
+    accepted() { pacman -Up $dir/less-*.zst > /tmp/accepted 2>&1; }
+    accepted && bad "незнакомый ключ принят" || ok "незнакомый ключ отвергнут"
     cp $keys/ams.gpg $keys/ams-trusted $dir/
     gpg --homedir $dir --export "$key" >> $keys/ams.gpg
     echo "$key:4:" >> $keys/ams-trusted
-    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && pacman-key --verify $dir/file.sig $dir/file > /dev/null 2>&1 && ok "новый ключ действует" || bad "новый ключ: $(cat /tmp/keys)"
+    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && accepted && ok "новый ключ действует" || bad "новый ключ: $(cat /tmp/keys /tmp/accepted)"
     echo "$key" > $keys/ams-revoked
-    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && ! pacman-key --verify $dir/file.sig $dir/file > /dev/null 2>&1 && ok "отозванный ключ не действует" || bad "отзыв ключа: $(cat /tmp/keys)"
+    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && ! accepted && grep -q "is disabled" /tmp/accepted && ok "отозванный ключ не действует" || bad "отзыв ключа: $(cat /tmp/keys /tmp/accepted)"
     rm $keys/ams-revoked
     cp $dir/ams.gpg $dir/ams-trusted $keys/
     pacman -S --noconfirm --noprogressbar ams-keyring 2>&1 | grep -q "Обновляю ключи" && ok "ключи обновляет сам пакет" || bad "хук ams-keyring не сработал"
