@@ -41,8 +41,8 @@ meson setup build --cross-file /build/cross.ini --prefix=/usr --sbindir=bin --li
     -D loadkeys-path=/usr/bin/loadkeys -D setfont-path=/usr/bin/setfont
 ninja -C build -j$JOBS
 DESTDIR="$pkgdir" ninja -C build install
-# Проводная сеть получает адрес по DHCP. Файл в /etc/systemd/network с тем же именем его заменит.
 install -Dm644 "$filesdir/50-ams.conf" "$pkgdir/usr/lib/systemd/resolved.conf.d/50-ams.conf"
+# Проводная сеть получает адрес по DHCP. Файл в /etc/systemd/network с тем же именем его заменит.
 install -Dm644 "$filesdir/89-ethernet.network" \
     "$pkgdir/usr/lib/systemd/network/89-ethernet.network"
 '''
