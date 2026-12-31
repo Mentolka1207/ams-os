@@ -1613,10 +1613,12 @@ ask shot update-available
 click -168 162
 wait_for shell '"update":"failed ' && [ "$(pacman -Q less)" = "less 0-1" ] && ok "кнопка запускает службу, без отката она отказывается" || bad "кнопка: $(cat /run/ams-update.state) $(store_log)"
 sleep 1
+shell '"updateError":""' || bad "панель: $(shell_state)"
 ask shot update-failed
 ask keys esc
 pacman -S --noconfirm --noprogressbar less > /dev/null
 rm -f /run/ams-update.state
+systemctl reset-failed ams-update.service
 
 # Без сети и без каталога.
 server http://10.0.2.2:1

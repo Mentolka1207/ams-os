@@ -94,6 +94,7 @@ ShellRoot {
                 calculator: Niri.calculator !== null,
                 powerError: Power.error,
                 update: Update.line,
+                updateError: Update.error,
                 updateError: Update.error
             });
         }

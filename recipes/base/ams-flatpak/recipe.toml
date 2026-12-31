@@ -1,7 +1,7 @@
 [package]
 name = "ams-flatpak"
 version = "1"
-release = 1
+release = 2
 description = "Flathub у каждого пользователя, браузер по умолчанию и установка программ для «Магазина»"
 url = "https://github.com/Mentolka1207/ams-os"
 license = ["MIT"]

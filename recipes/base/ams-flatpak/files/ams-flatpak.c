@@ -709,6 +709,8 @@ int main(int count, char **words) {
         return open_browser(words + 2);
     if (!strcmp(command, "state"))
         return state();
+    // С GLib 2.90 GIO спрашивает о сети networkd и до его ответа считает, что её нет. Ядро отвечает сразу.
+    g_setenv("GIO_USE_NETWORK_MONITOR", "netlink", TRUE);
     if (geteuid() == 0) {
         puts("error Программы Flatpak в AMS ставит пользователь, а не root");
         return 1;
