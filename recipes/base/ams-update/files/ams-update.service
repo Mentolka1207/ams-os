@@ -1,0 +1,10 @@
+[Unit]
+Description=Обновление AMS по кнопке на панели
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemd-inhibit --what=shutdown:sleep --who=AMS "--why=Обновляется система" /usr/bin/ams-update unattended
+# Сбой, о котором сценарий не успел сказать сам.
+ExecStopPost=/usr/bin/bash -c 'if grep -qs "^running" /run/ams-update.state; then echo "failed обновление прервалось. Вернуть прежнюю систему: sudo ams-update rollback" > /run/ams-update.state; fi'
+# Прерванная установка оставила бы систему наполовину новой, поэтому своего предела по времени нет.
+TimeoutStartSec=infinity

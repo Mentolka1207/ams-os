@@ -145,3 +145,49 @@ check_units() {
     [ -z "$failed" ] && ok "упавших служб нет, состояние $state" || { bad "$failed"; journalctl --no-pager -b -n 40 $(printf -- " -u %s" $(cut -d" " -f1 <<< "$failed")); }
 }
 '
+# Отдельно, потому что здесь нужны одинарные кавычки.
+test_head+=$(cat <<'END'
+# Делает установленный пакет старым: правит его версию в базе pacman.
+older() {
+    local dir
+    dir=$(echo /var/lib/pacman/local/$1-[0-9]*)
+    sed -i '/^%VERSION%$/{n;s/.*/0-1/}' "$dir/desc"
+    mv "$dir" "/var/lib/pacman/local/$1-0-1"
+}
+# Защита системы: check_security <пользователь> <его пароль>
+check_security() {
+    local user=$1 keys=/usr/share/pacman/keyrings dir=/var/tmp/newkey key i
+    [ "$(stat -c %a /home/$user)" = 700 ] && ok "домашняя папка закрыта от других" || bad "права /home/$user: $(stat -c %a /home/$user)"
+    # Процесс того же пользователя, но не свой потомок: его память читал бы любой вирус в сеансе.
+    su $user -c 'sleep 100 > /dev/null 2>&1 & echo $! > /tmp/victim' < /dev/null
+    su $user -c 'cat /proc/$(cat /tmp/victim)/environ' > /dev/null 2>&1 && bad "программа читает чужой процесс" || ok "чужой процесс того же пользователя закрыт"
+    kill "$(cat /tmp/victim)"
+    [ "$(cat /proc/sys/kernel/dmesg_restrict)" = 1 ] && [ "$(cat /proc/sys/dev/tty/legacy_tiocsti)" = 0 ] && ok "журнал ядра и чужой терминал закрыты" || bad "dmesg_restrict или legacy_tiocsti"
+    # Сеть слушают только свои адреса и DHCP.
+    ss -tulnH > /tmp/listen && [ -s /tmp/listen ] || bad "ss ничего не показал"
+    awk '{ print $5 }' /tmp/listen | grep -vE '^(127\.|\[::1\]|.*:(68|546)$)' | grep . && bad "сеть слушает лишнее: $(cat /tmp/listen)" || ok "сеть никто не слушает"
+    # Пять неверных паролей закрывают вход на минуту и для верного.
+    try() { (sleep 1; echo "$1"; sleep 4) | su -s /usr/bin/bash nobody -c "script -qec 'su $user -c id' /dev/null" | grep -q "uid=.*$user"; }
+    for i in 1 2 3 4 5; do try неверно && bad "неверный пароль принят"; done
+    try "$2" && bad "вход не закрылся после пяти ошибок" || ok "после пяти неверных паролей вход закрыт"
+    faillock --user $user --reset
+    try "$2" && ok "верный пароль снова принят" || bad "вход не открылся: $(faillock --user $user)"
+    # Новый ключ подписи начинает действовать, отозванный перестаёт.
+    mkdir -m 700 $dir
+    gpg --homedir $dir --batch --quiet --pinentry-mode loopback --passphrase '' --quick-generate-key 'AMS next' ed25519 sign never
+    key=$(gpg --homedir $dir --list-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+    echo данные > $dir/file
+    gpg --homedir $dir --batch --quiet --pinentry-mode loopback --passphrase '' --detach-sign $dir/file
+    pacman-key --verify $dir/file.sig $dir/file > /dev/null 2>&1 && bad "незнакомый ключ принят" || ok "незнакомый ключ отвергнут"
+    cp $keys/ams.gpg $keys/ams-trusted $dir/
+    gpg --homedir $dir --export "$key" >> $keys/ams.gpg
+    echo "$key:4:" >> $keys/ams-trusted
+    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && pacman-key --verify $dir/file.sig $dir/file > /dev/null 2>&1 && ok "новый ключ действует" || bad "новый ключ: $(cat /tmp/keys)"
+    echo "$key" > $keys/ams-revoked
+    /usr/lib/ams/keyring-update > /tmp/keys 2>&1 && ! pacman-key --verify $dir/file.sig $dir/file > /dev/null 2>&1 && ok "отозванный ключ не действует" || bad "отзыв ключа: $(cat /tmp/keys)"
+    rm $keys/ams-revoked
+    cp $dir/ams.gpg $dir/ams-trusted $keys/
+    pacman -S --noconfirm --noprogressbar ams-keyring 2>&1 | grep -q "Обновляю ключи" && ok "ключи обновляет сам пакет" || bad "хук ams-keyring не сработал"
+}
+END
+)$'\n'

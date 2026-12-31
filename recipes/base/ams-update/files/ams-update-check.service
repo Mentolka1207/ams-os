@@ -1,0 +1,9 @@
+[Unit]
+Description=Проверка, вышла ли новая AMS
+After=network-online.target ams-keyring.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ams-update check
+Nice=10
+IOSchedulingClass=idle

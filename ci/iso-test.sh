@@ -89,6 +89,7 @@ console_on_screen
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 && ok "сеть" || bad "сеть"
 check_commands
 check_signatures
+check_security maxim пароль
 for file in rtw89/rtw8852b_fw-1.bin rtl_bt/rtl8852bu_fw.bin rtl_bt/rtl8852bu_config.bin intel/sof/sof-rpl-s.ri intel/sof-tplg/sof-hda-generic-2ch.tplg; do
     [ -s "/usr/lib/firmware/$file.zst" ] && ok "прошивка $file" || bad "нет прошивки $file"
 done
@@ -124,17 +125,12 @@ boot_installed() { run_test "$1" "$test_head$2" -m 2048 "${usb[@]}" -smbios "$(p
 
 echo "Обновление"
 boot_installed iso-update "$(cat <<'END'
-older() {
-    local dir
-    dir=$(echo /var/lib/pacman/local/$1-[0-9]*)
-    sed -i '/^%VERSION%$/{n;s/.*/0-1/}' "$dir/desc"
-    mv "$dir" "/var/lib/pacman/local/$1-0-1"
-}
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
 ams-update < /dev/null | grep -q "Обновлений нет" && ok "обновлять нечего" || bad "лишние обновления: $(pacman -Qu)"
 ams-update rollback < /dev/null && bad "откат без сохранённой системы" || ok "без обновления откатывать нечего"
 older less
 older linux
+systemctl start ams-update-check && grep -q "^available [0-9]" /run/ams-update.state && [ "$(pacman -Q less)" = "less 0-1" ] && ok "проверка находит обновление: $(cat /run/ams-update.state)" || bad "проверка: $(journalctl --no-pager -b -u ams-update-check)"
 echo n | ams-update | grep -q "ничего не изменено" && [ ! -e /efi/ams-previous ] && ok "от обновления можно отказаться" || bad "отказ"
 echo сеть > /home/maxim/file
 echo старое > /etc/ams-test
@@ -165,7 +161,8 @@ boot_installed iso-rollback "$(cat <<'END'
 [ "$(cat /home/maxim/file)" = новое ] && ok "файлы в /home не тронуты" || bad "/home: $(cat /home/maxim/file)"
 grep -q 'subvol=@ ' /etc/fstab && ! grep -q previous /etc/fstab /etc/kernel/cmdline /proc/cmdline && ok "следов отката в настройках нет" || bad "$(cat /etc/fstab)"
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
-echo y | ams-update && [ -z "$(pacman -Qu)" ] && ok "после отката обновление ставится снова" || bad "повторное обновление"
+systemctl start ams-update.service && [ -z "$(pacman -Qu)" ] && grep -q "^done " /run/ams-update.state && ok "после отката обновление ставится снова, служба без вопросов" || bad "повторное обновление: $(cat /run/ams-update.state; journalctl --no-pager -b -u ams-update -n 30)"
+systemctl start ams-update-check && grep -q "^done " /run/ams-update.state && ok "до перезагрузки панель помнит об обновлении" || bad "$(cat /run/ams-update.state)"
 # Откат без перезагрузки в прежнюю систему.
 echo y | ams-update rollback && [ "$(findmnt -no FSROOT /)" = /@failed ] && ok "откат из работающей системы" || bad "откат из работающей системы"
 echo y | ams-update && bad "обновление до перезагрузки" || ok "после отката нужна перезагрузка"

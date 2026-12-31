@@ -53,6 +53,8 @@ as_maxim systemctl --user show-environment | grep -q "^XDG_DATA_DIRS=/home/maxim
 systemctl is-active --quiet ams-store.socket ams-power.socket && ok "служба магазина ждёт просьб" || bad "ams-store.socket"
 grep -q "^Server = " /etc/ams/store.conf || bad "адрес магазина"
 check_units
+[ "$(stat -c %a /home/maxim)" = 700 ] && [ "$(id -u maxim)" = 1000 ] && ok "домашняя папка закрыта и после обновления" || bad "права /home/maxim: $(stat -c %a /home/maxim)"
+systemctl is-active --quiet ams-update-check.timer && ok "проверка обновлений включена" || bad "ams-update-check.timer"
 echo y | ams-update rollback > /tmp/log 2>&1 && ok "откат" || bad "откат: $(cat /tmp/log)"
 finish
 END

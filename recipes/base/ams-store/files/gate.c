@@ -1,7 +1,8 @@
 // Решает, можно ли выполнить просьбу «Магазина», и передаёт её сценарию store. Дальше этой программы попадают
 // только три команды и имя из безопасных знаков.
 // systemd запускает программу на каждое соединение с /run/ams-store.sock. Она читает одну строку:
-//   refresh | install <программа> | remove <программа>
+//   refresh | install <программа> | remove <программа> | update
+// update запускает обновление системы, его ход панель читает из /run/ams-update.state.
 // Ответ: сколько угодно строк «progress <текст>», затем «ok» или «error <текст>».
 #define _GNU_SOURCE  // struct ucred
 #include <grp.h>
@@ -67,10 +68,17 @@ int main(void) {
     char *name = strchr(line, ' ');
     if (name)
         *name++ = 0;
-    bool known = name ? (!strcmp(line, "install") || !strcmp(line, "remove")) && is_name(name) : !strcmp(line, "refresh");
+    bool known = name ? (!strcmp(line, "install") || !strcmp(line, "remove")) && is_name(name) : !strcmp(line, "refresh") || !strcmp(line, "update");
     if (!known)
         return refuse("Непонятная просьба");
     fprintf(stderr, "%s %s по просьбе пользователя %u\n", line, name ? name : "", peer.uid);
+    if (!strcmp(line, "update")) {
+        // Отдельная служба: обновление закончится, даже если панель или эта служба перезапустятся.
+        fflush(stdout);
+        execl("/usr/bin/bash", "bash", "-c",
+              "systemctl start --no-block ams-update.service && echo ok || echo 'error Обновление не запустилось'", (char *)NULL);
+        return refuse("Служба обновления повреждена");
+    }
     execl("/usr/lib/ams-store/store", "store", line, name, (char *)NULL);
     return refuse("Служба магазина повреждена");
 }

@@ -1,0 +1,7 @@
+[Unit]
+Description=Проверка новой AMS после включения и раз в день
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1d
+RandomizedDelaySec=2min

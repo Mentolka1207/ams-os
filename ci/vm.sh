@@ -18,7 +18,7 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 disk=out/image/ams.raw
 [ -f "$disk" ] || { echo "нет $disk, сначала ci/check.sh" >&2; exit 1; }
 
-if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
+if [ "${1:-}" = test ] && { [ $# != 2 ] || [ "$2" = --failed ]; }; then
     # Машине нужно 2 ГБ и немного самому QEMU. Больше трёх сразу мешают друг другу: рисует процессор.
     most=$(($(awk '/^MemAvailable/ { print $2 }' /proc/meminfo) / 2300000))
     [ "$most" -le $(($(nproc) / 4)) ] || most=$(($(nproc) / 4))
@@ -28,6 +28,16 @@ if [ "${1:-}" = test ] && [ -z "${2:-}" ]; then
     mkdir -p out/logs
     trap 'trap - INT TERM; kill 0' INT TERM
     parts=(desktop devices panel apps store graphics wine power boot theme screens x11 kitty vmware portal flatpak)
+    if [ "${2:-}" = --failed ]; then
+        # Те, что не прошли в прошлый раз или до них не дошло. Перед выпуском всё равно нужен полный ci/check.sh.
+        rest=()
+        for part in "${parts[@]}"; do [ -e "out/logs/part-$part.ok" ] || rest+=("$part"); done
+        [ "${#rest[@]}" != 0 ] || { echo "Прошли все части."; exit; }
+        parts=("${rest[@]}")
+    elif [ $# -gt 2 ]; then
+        parts=("${@:2}")
+    fi
+    echo "Части: ${parts[*]}"
     for part in "${parts[@]}"; do
         rm -f "out/logs/part-$part.ok"
         while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n || true; done
@@ -1589,6 +1599,24 @@ su -s /usr/bin/bash nobody -c "curl -s --http0.9 -m 5 --unix-socket /run/ams-sto
 says "refresh" "только администратор" && ok "не администратору отказано" || bad "не wheel: $(cat /tmp/answer)"
 usermod -aG wheel tester
 /usr/lib/systemd/systemd-networkd-wait-online --timeout=60 || bad "сеть"
+
+# Обновление с панели. Диск здесь без подтомов ams-install, поэтому служба обязана отказаться и ничего не менять.
+systemctl start ams-update-check
+shell '"update":""' && ok "нет обновлений, нет и кнопки" || bad "панель: $(shell_state)"
+older less
+systemctl start ams-update-check
+wait_for shell '"update":"available [0-9]' && ok "панель узнала об обновлении" || bad "обновление: $(cat /run/ams-update.state) $(shell_state)"
+as_tester quickshell -p /usr/share/ams-shell/shell.qml ipc call shell toggle update
+wait_for layer tester ams-flyout || bad "окно обновления"
+sleep 1
+ask shot update-available
+click -168 162
+wait_for shell '"update":"failed ' && [ "$(pacman -Q less)" = "less 0-1" ] && ok "кнопка запускает службу, без отката она отказывается" || bad "кнопка: $(cat /run/ams-update.state) $(store_log)"
+sleep 1
+ask shot update-failed
+ask keys esc
+pacman -S --noconfirm --noprogressbar less > /dev/null
+rm -f /run/ams-update.state
 
 # Без сети и без каталога.
 server http://10.0.2.2:1

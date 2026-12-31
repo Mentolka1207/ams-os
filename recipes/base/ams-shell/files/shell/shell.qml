@@ -92,7 +92,9 @@ ShellRoot {
                 calendar: Calendar.title,
                 events: Events.on(Calendar.selected).map(event => event.time + " " + event.title),
                 calculator: Niri.calculator !== null,
-                powerError: Power.error
+                powerError: Power.error,
+                update: Update.line,
+                updateError: Update.error
             });
         }
 

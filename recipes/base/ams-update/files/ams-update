@@ -2,6 +2,10 @@
 # Обновление AMS без переустановки.
 #   ams-update            поставить новые версии пакетов
 #   ams-update rollback   вернуть систему, какой она была до последнего обновления
+#   ams-update check      узнать, есть ли обновление, ничего не меняя: так делает таймер ams-update-check
+#   ams-update unattended обновить без вопросов: так делает служба ams-update по кнопке на панели
+#
+# Панель читает $state, в нём одна строка: available <версия>, running <что делает>, done <версия> или failed <причина>.
 #
 # Перед обновлением корень (@) копируется снимком Btrfs в @previous, а его ядро в отдельную строку меню загрузки.
 # Поэтому вернуться можно, даже если новая система не загружается. /home лежит в @home и не меняется никогда.
@@ -12,11 +16,22 @@ top=/run/ams-update
 esp=/efi
 entry=$esp/loader/entries/ams-previous.conf
 here=$(findmnt -no FSROOT /)
+state=/run/ams-update.state
+unattended=
 
-die() { printf '\nОшибка: %s\n' "$*" >&2; exit 1; }
-step() { printf '\n== %s\n' "$*"; }
+report() { echo "$*" > "$state.new"; chmod 644 "$state.new"; mv "$state.new" "$state"; }
+die() {
+    printf '\nОшибка: %s\n' "$*" >&2
+    [ -z "$unattended" ] || report "failed $*"
+    exit 1
+}
+step() {
+    printf '\n== %s\n' "$*"
+    [ -z "$unattended" ] || report "running $*"
+}
 confirm() {
     local reply
+    [ -z "$unattended" ] || return 0
     read -rp "$1 [y/n] " reply || die "ввод закрыт"
     case ${reply,,} in y | yes | д | да) ;; *) echo "Отменено, ничего не изменено."; exit 0 ;; esac
 }
@@ -65,9 +80,14 @@ update() {
     step "Проверяю обновления"
     pacman -Sy || die "список пакетов не загрузился. Проверь сеть и попробуй ещё раз"
     list=$(pacman -Qu) || true
-    [ -n "$list" ] || { echo "Обновлений нет."; return; }
+    [ -n "$list" ] || { echo "Обновлений нет."; rm -f "$state"; return; }
     printf '\nНовые версии:\n%s\n\n' "$list"
     confirm "Обновить?"
+
+    # Сначала ключи: остальные пакеты могут быть подписаны уже новым.
+    if grep -q '^ams-keyring ' <<< "$list"; then
+        pacman -S --noconfirm ams-keyring || die "ключи не обновились, система не изменена"
+    fi
 
     step "Загружаю пакеты"
     pacman -Suw --noconfirm || die "пакеты не загрузились, система не изменена"
@@ -78,6 +98,7 @@ update() {
         saved=1
     else
         echo "Диск размечен не так, как это делает ams-install, поэтому отката не будет."
+        [ -z "$unattended" ] || die "отката на этом диске не будет, поэтому обнови сам: sudo ams-update"
         confirm "Всё равно обновить?"
     fi
 
@@ -101,8 +122,27 @@ update() {
     conflicts=$(find /etc -name '*.pacnew')
     [ -z "$conflicts" ] || printf '\nЭти настройки ты менял, поэтому они остались твоими. Новые варианты лежат рядом:\n%s\n' "$conflicts"
     # shellcheck disable=SC1091
+    report "done $(. /etc/os-release; echo "$VERSION_ID")"
+    # shellcheck disable=SC1091
     printf '\nГотово: %s. Перезагрузи компьютер, чтобы всё новое заработало.\n' "$(. /etc/os-release; echo "$PRETTY_NAME")"
     [ -z "$saved" ] || echo "Если что-то сломалось: sudo ams-update rollback. Если AMS не загружается, выбери в меню загрузки AMS before update."
+}
+
+# Своя копия базы: обновить общую и не поставить пакеты значило бы, что следующая установка обновит систему частично.
+check() {
+    local dir version
+    case $here in /@previous | /@failed) return ;; esac
+    # Обновление уже идёт или ждёт перезагрузки.
+    case $(cat "$state" 2> /dev/null) in running* | done*) return ;; esac
+    dir=$(mktemp -d /var/tmp/ams-update.XXXXXX)
+    # shellcheck disable=SC2064
+    trap "rm -rf '$dir'" EXIT
+    chmod 755 "$dir"
+    ln -s /var/lib/pacman/local "$dir/local"
+    pacman -Sy --dbpath "$dir" --logfile /dev/null > /dev/null || { echo "список пакетов не загрузился" >&2; return 0; }
+    if [ -z "$(pacman -Qu --dbpath "$dir")" ]; then rm -f "$state"; return; fi
+    version=$(pacman -Sdp --dbpath "$dir" --print-format %v ams/ams-release)
+    report "available ${version%-*}"
 }
 
 rollback() {
@@ -148,12 +188,20 @@ END
 
 main() {
     case ${1:-} in
-        '' | rollback) ;;
+        '' | rollback | check) ;;
+        unattended) unattended=1 ;;
         *) echo "Обновить систему: sudo ams-update. Вернуть прежнюю: sudo ams-update rollback" >&2; exit 2 ;;
     esac
     [ "$(id -u)" = 0 ] || die "нужны права root: sudo ams-update $*"
     exec 9> /run/ams-update.lock
-    flock --nonblock 9 || die "ams-update уже работает"
-    "${1:-update}"
+    if ! flock --nonblock 9; then
+        # Проверка подождёт следующего раза.
+        [ "${1:-}" != check ] || exit 0
+        die "сейчас обновляется система или ставится программа"
+    fi
+    case ${1:-} in
+        '' | unattended) update ;;
+        *) "$1" ;;
+    esac
 }
 main "$@"; exit

@@ -63,6 +63,13 @@ PanelWindow {
         }
 
         PanelButton {
+            visible: Update.kind !== ""
+            icon: "update"
+            active: update.visible
+            onClicked: Flyouts.toggle("update", root.screen)
+        }
+
+        PanelButton {
             icon: "bell"
             text: History.unread || ""
             active: notifications.visible
@@ -177,6 +184,12 @@ PanelWindow {
     CalendarFlyout {
         id: calendar
         name: "calendar"
+        monitor: root.screen
+    }
+
+    UpdateFlyout {
+        id: update
+        name: "update"
         monitor: root.screen
     }
 

@@ -1,6 +1,6 @@
 [package]
 name = "ams-store"
-version = "1"
+version = "2"
 release = 1
 description = "Служба магазина AMS: ставит, обновляет и удаляет программы"
 url = "https://github.com/Mentolka1207/ams-os"

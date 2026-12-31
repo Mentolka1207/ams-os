@@ -14,6 +14,10 @@ backup = ["etc/pacman.d/ams-repo.conf"]
 [build]
 script = '''
 install -Dm755 "$filesdir/ams-update" "$pkgdir/usr/bin/ams-update"
+install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$filesdir"/{ams-update,ams-update-check}.service "$filesdir/ams-update-check.timer"
+# Ссылка, а не preset: на установленной системе он уже не запускается.
+install -d "$pkgdir/usr/lib/systemd/system/timers.target.wants"
+ln -s ../ams-update-check.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
 install -Dm644 "$filesdir/ams-repo.conf" "$pkgdir/etc/pacman.d/ams-repo.conf"
 install -Dm755 -t "$pkgdir/usr/lib/ams" "$filesdir"/{close-homes,keep-wallpaper,refresh-system}
 install -Dm644 -t "$pkgdir/usr/share/libalpm/hooks" "$filesdir"/{10-keep-wallpaper,80-refresh-system,85-close-homes}.hook

@@ -1,10 +1,10 @@
 [package]
 name = "ams-shell"
-version = "0.16"
+version = "0.17"
 release = 1
 description = "Оболочка AMS: панель, обои, уведомления, экран входа и блокировка"
 license = ["MIT"]
-depends = ["glibc", "ams-desktop", "ams-flatpak", "ams-portal", "bash", "dejavu-fonts", "greetd", "hicolor-icon-theme", "niri", "procps-ng", "quickshell", "systemd", "upower", "xwayland-satellite"]
+depends = ["glibc", "ams-desktop", "ams-flatpak", "ams-portal", "ams-store", "ams-update", "bash", "dejavu-fonts", "greetd", "hicolor-icon-theme", "niri", "procps-ng", "quickshell", "systemd", "upower", "xwayland-satellite"]
 makedepends = ["cross-gcc", "qt-host"]
 backup = ["etc/greetd/niri.kdl", "etc/pam.d/ams-lock"]
 
