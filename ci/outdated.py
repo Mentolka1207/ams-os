@@ -42,6 +42,8 @@ DEBIAN = {
     "xz": "xz-utils",
     "zstd": "libzstd",
 }
+# Ветки с долгой поддержкой: исправления выходят в них самих, поэтому и сравнивать надо с ними.
+LTS = {"openssl": ("https://github.com/openssl/openssl.git", "openssl-3.5.")}
 # Свои пакеты или свой счёт версий: сравнивать не с чем.
 SKIP = {"filesystem", "ca-certificates"}
 
@@ -57,6 +59,13 @@ def load(repo):
                 fields = dict(re.findall(r"%(NAME|VERSION)%\n(.*)", text))
                 found[fields["NAME"]] = re.sub(r"^\d+:|-[^-]*$", "", fields["VERSION"])
     return found
+
+
+def newest(repo, prefix):
+    reply = subprocess.run(["git", "ls-remote", "--tags", repo, prefix + "*"], capture_output=True, text=True, check=True)
+    start = prefix.rstrip("0123456789.")
+    tags = re.findall(re.escape("refs/tags/" + start) + r"([\d.]+)$", reply.stdout, re.M)
+    return max(tags, key=lambda tag: [int(part) for part in tag.split(".")])
 
 
 def older(ours, theirs):
@@ -96,7 +105,7 @@ def main():
         name, ours = package["name"], package["version"]
         if name in SKIP or name.startswith(("ams-", "test-")):
             continue
-        theirs = fresh.get(NAMES.get(name, name))
+        theirs = newest(*LTS[name]) if name in LTS else fresh.get(NAMES.get(name, name))
         if theirs is None:
             unknown.append(name)
             continue
